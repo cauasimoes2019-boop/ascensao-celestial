@@ -1,0 +1,28 @@
+name: Testar servidor Jade
+on:
+  push:
+    branches: ['dev/0.7.0']
+    paths: ['servidor-jade/**', 'desenvolvimento/tests/persistence.py', '.github/workflows/testar-jade.yml']
+permissions:
+  contents: read
+jobs:
+  teste:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: docker build -t jade-smoke servidor-jade
+      - name: Verificar inicialização, volume e rede
+        run: |
+          set -eu
+          docker run -d --name jade -e PORT=8855 -e RAILWAY_VOLUME_MOUNT_PATH=/data -v dados:/data -p 127.0.0.1:8855:8855 jade-smoke
+          sleep 4
+          docker logs jade
+          docker logs jade 2>&1 | grep 'ARENA READY'
+          docker cp jade:/usr/bin/godot /tmp/godot
+          docker rm -f jade
+          python -m pip install websockets==16.0
+          cd servidor-jade
+          PATH="/tmp:$PATH" python ../desenvolvimento/tests/persistence.py
