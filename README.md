@@ -2,9 +2,11 @@
 
 RPG de cultivação e artes marciais em português para Android ARM64. Alfa de testes com controle por toque.
 
-**[Baixar instalador Android 0.2.0 · 27,8 MB](https://github.com/cauasimoes2019-boop/ascensao-celestial/releases/download/v0.2.0/Ascensao-Celestial-0.2.apk)**
+**[Baixar APK mais recente para Android ARM64](https://github.com/cauasimoes2019-boop/ascensao-celestial/releases/latest/download/Ascensao-Celestial.apk)**
 
-Já tem o jogo? Abra com internet e toque em **Atualizar → Baixar → Fechar jogo**. Abra novamente e confira a versão **0.5.0** em Atualizações. Não desinstale, pois o progresso fica neste dispositivo. O instalador continua em 0.2.0 e recebe o pacote de conteúdo assinado ao atualizar.
+Abra o arquivo **Ascensao-Celestial.apk** em Downloads e instale **Ascensão Celestial Jade**. Se usava a versão 0.2.0, mantenha o aplicativo antigo para preservar seu personagem. Jade é uma instalação separada e não importa o progresso da versão antiga.
+
+O instalador 0.5.1 já inclui as raízes. Para receber o conteúdo 0.5.2, abra **Atualizações → Baixar → Fechar jogo**. Abra novamente e confira **0.5.2** no Vale das Lanternas. Nas próximas atualizações de conteúdo, use o mesmo menu.
 
 ## Descubra sua raiz
 
@@ -50,6 +52,6 @@ As partidas ranqueadas, salas por código e o chefe em dupla precisam de um serv
 
 ## Distribuição
 
-Este repositório contém os arquivos de distribuição. Use o link de instalação acima. Os arquivos em pacote-apk são partes de montagem do instalador. O jogo verifica a assinatura do manifesto e a integridade dos pacotes. O arquivo SHA256SUMS identifica os downloads. Atualizações do motor ou do código nativo podem exigir outro APK.
+Este repositório contém os arquivos de distribuição. Use o link de instalação acima. As partes em instalador-jade são montadas automaticamente pelo GitHub. Baixe somente o APK completo. O jogo verifica a assinatura do manifesto e a integridade dos pacotes. O arquivo instalador-jade/SHA256 identifica o APK Jade. Atualizações do motor ou do código nativo podem exigir outro APK.
 
 Produzido com Godot Engine. [Licença e créditos](https://godotengine.org/license/). Fontes Cinzel e Outfit sob SIL Open Font License.
