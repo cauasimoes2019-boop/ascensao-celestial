@@ -1,0 +1,26 @@
+name: Publicar instalador 0.2.0
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['pacote-apk/parte-*']
+permissions:
+  contents: read
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Reconstruir e conferir o APK
+        run: |
+          cat pacote-apk/parte-* > Ascensao-Celestial-0.2.apk
+          echo '895dedcc248242587ff545d34e360d1a466d26ac4676ace4dde51d69ff499adb  Ascensao-Celestial-0.2.apk' | sha256sum -c -
+      - name: Publicar APK na versão 0.2.0
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create v0.2.0 Ascensao-Celestial-0.2.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Ascensão Celestial — Alfa 0.2.0" --notes "Alfa Android ARM64. Inclui canal de atualizações de conteúdo no jogo." --prerelease
