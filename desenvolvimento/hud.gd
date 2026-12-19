@@ -22,6 +22,7 @@ var fade=GradientTexture2D.new()
 
 func bind(owner):
 	game=owner
+	game.online.account.bind(self)
 	editor_field(order_field,"Nome da seita")
 	order_field.max_length=12
 	editor_field(alias_field,"Nome permanente")
@@ -119,6 +120,7 @@ func backdrop():
 	line(p-Vector2(0,25),p+Vector2(0,25),GOLD,1)
 	txt("V A L E   D A S   L A N T E R N A S    •    0.8.0   DEV",l+54,v+74,18,GOLD)
 	if game.scene=="title":game.gate.title(self,l,v)
+	elif game.scene=="account":game.online.account.draw(self,l,v)
 	elif game.scene=="life":game.gate.panel(self,l,v)
 	elif game.scene=="updates":
 		update_panel(l,v)
@@ -252,6 +254,9 @@ func battle():
 
 func _draw():
 	if not game: return
+	if game.scene!="account":
+		game.online.account.mail.hide()
+		game.online.account.password.hide()
 	alias_field.hide()
 	order_field.hide()
 	chat_field.visible=game.scene=="plaza"
@@ -409,6 +414,12 @@ func editor_field(field,placeholder):
 	field.max_length=160
 	field.hide()
 func navigate(id):
+	if id.begins_with("email/"):
+		game.online.account.act(game.online,id.substr(6))
+		return
+	if id=="account":
+		game.change("account")
+		return
 	if id.begins_with("gate/"):
 		game.gate.act(game,id.substr(5))
 		return
@@ -792,7 +803,7 @@ func online_panel(x,y):
 		code_box.position=Vector2(x,y+335)
 		code_box.size=Vector2(248,63)
 		button(Rect2(x+260,y+335,242,63),"Sala privada","private",false,22)
-		button(Rect2(x,y+412,502,40),"Gerar chave de recuperação privada","backup_online",false,18)
+		button(Rect2(x,y+412,502,40),"Conta e recuperação","account",false,18)
 		pair(x,y+456,"Cultivar","net/life","Praça","social/enter",true)
 	txt(o.status,x,y+568,19,JADE)
 func explore():

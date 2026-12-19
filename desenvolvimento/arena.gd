@@ -129,6 +129,7 @@ func save_progress():
 	else: path.say("Erro ao gravar progresso")
 
 func change(next):
+	if scene=="account" and next!=scene:online.account.clear()
 	if scene=="plaza" and next!=scene:
 		online.clear_world()
 		land.idx=-1

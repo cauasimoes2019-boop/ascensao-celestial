@@ -491,6 +491,9 @@ func eight(g):
 	for k in 120:
 		if g.online.hero.has("life") and g.online.name_tag!="":break
 		await get_tree().process_frame
+	await tap(g,"account")
+	assert(g.scene=="account")
+	await tap(g,"net/lobby")
 	await tap(g,"net/life")
 	await tap(g,"gate/daily")
 	for k in 60:

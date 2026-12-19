@@ -86,7 +86,7 @@ func handle(c,m):
 		if m.get("recover",false)==true:
 			var owner=""
 			for id in profiles.get_sections():
-				if profiles.get_value(id,"backup","")==key:
+				if profiles.get_value(id,"backup","")==key or profiles.get_value(id,"device","")==key:
 					owner=id
 					break
 			if owner=="":
@@ -105,7 +105,8 @@ func handle(c,m):
 			c.ws.close(1011)
 			return
 		c.score=db.get_value(key,"elo",1000)
-		send(c,{"t":"hi","score":c.score,"name":display(key),"top":table(),"war":[war.get_value("score","1",0),war.get_value("score","2",0),war.get_value("score","3",0)]})
+		send(c,{"t":"hi","api":api if c.protocol==800 else "","linked":profiles.has_section_key(key,"uid"),"score":c.score,"name":display(key),"top":table(),"war":[war.get_value("score","1",0),war.get_value("score","2",0),war.get_value("score","3",0)]})
+	elif m.get("t")=="identity" and c.protocol==800:identify(c,m)
 	elif m.get("t")=="backup" and not c.play and c.room=="":
 		if Time.get_ticks_msec()<c.next_write:return
 		c.next_write=Time.get_ticks_msec()+2000
@@ -130,6 +131,7 @@ func handle(c,m):
 			tops.append([tag,best])
 		send(c,{"t":"ranks","tops":tops,"top":table()})
 	elif m.get("t")=="social":social(c,m)
+	elif m.get("t")=="market" and c.protocol==800 and not c.play and c.room=="":bazaar(c,m)
 	elif m.get("t")=="order" and c.protocol==800 and not c.play and c.room=="":
 		if Time.get_ticks_msec()<c.get("next_order",0):return
 		c.next_order=Time.get_ticks_msec()+350
@@ -244,11 +246,12 @@ func _process(dt):
 		while c.ws.get_available_packet_count()>0:
 			var packet=c.ws.get_packet()
 			c.rate+=1
-			if packet.size()>512 or c.rate>80:
+			if packet.size()>5500 or c.rate>80:
 				c.ws.close(1008)
 				break
 			c.idle=0
-			handle(c,JSON.parse_string(packet.get_string_from_utf8()))
+			var request=JSON.parse_string(packet.get_string_from_utf8())
+			if packet.size()<=512 or (request is Dictionary and request.get("t")=="identity"):handle(c,request)
 	plaza(dt)
 	interval=minf(.25,interval+dt)
 	while interval>=1.0/60:
@@ -725,3 +728,88 @@ func adventure(game):
 		c.erase("duel")
 		games.erase(game)
 	if online:send(c,{"t":"state","f":frames,"wait":s.countdown,"end":s.ended,"score":c.score,"skills":model.jade.cd})
+
+const Bazaar=preload("res://bazaar.gd")
+func bazaar(c,m):
+	if Time.get_ticks_msec()<c.get("next_market",0):return
+	c.next_market=Time.get_ticks_msec()+400
+	var op=m.get("op","")
+	var item=m.get("i",0.)
+	var cost=m.get("price",2.)
+	if typeof(item)!=TYPE_FLOAT or typeof(cost)!=TYPE_FLOAT or not is_finite(item) or not is_finite(cost) or item<0 or item>=9 or cost<2 or cost>10000:return
+	var p=c.hero.duplicate(true)
+	var ok=false
+	var other=""
+	var old={}
+	match op:
+		"sell","buy":ok=Bazaar.post(p,int(item),int(cost),op=="buy")
+		"cancel":ok=Bazaar.cancel(p)
+		"accept":
+			for id in profiles.get_sections():
+				if id==c.key:continue
+				old=profiles.get_value(id,"hero",{})
+				if not old.has("listing") or old.listing.token!=m.get("token"):continue
+				var pending=old.duplicate(true)
+				ok=Bazaar.exchange(pending,p,m.get("token"))
+				if ok:
+					other=id
+					profiles.set_value(id,"hero",pending)
+				break
+		"view":pass
+		_:return
+	if ok:
+		if persist(c,p):
+			if other!="":notify_balance(other)
+		elif other!="":profiles.set_value(other,"hero",old)
+	elif op!="view":send(c,{"t":"notice","msg":"Confira saldo, estoque e disponibilidade da oferta"})
+	var rows=[]
+	for id in profiles.get_sections():
+		if id==c.key:continue
+		var ad=profiles.get_value(id,"hero",{}).get("listing",{})
+		if not ad.is_empty() and ad.item==int(item):
+			rows.append([display(id),ad.price,ad.buy,ad.token])
+			if rows.size()==32:break
+	send(c,{"t":"market","rows":rows,"item":item})
+
+const Identity=preload("res://identity.gd")
+var api=OS.get_environment("JADE_FIREBASE_WEB_KEY")
+func identify(c,m):
+	if c.get("checking",false) or c.play or c.inside or c.room!="":return
+	if api=="" or Time.get_ticks_msec()<c.get("next_id",0):
+		send(c,{"t":"notice","msg":"Tente novamente em alguns segundos."})
+		return
+	var token=m.get("token","")
+	if not token is String or token.length()>5000 or not m.get("link") is bool:return
+	c.next_id=Time.get_ticks_msec()+4000
+	c.checking=true
+	var req=HTTPRequest.new()
+	root.add_child(req)
+	req.timeout=10
+	req.max_redirects=0
+	req.body_size_limit=32768
+	var result={}
+	if req.request(Identity.URL+"lookup?key="+api.uri_encode(),["Content-Type: application/json"],HTTPClient.METHOD_POST,JSON.stringify({"idToken":token}))==OK:
+		var reply=await req.request_completed
+		if reply[0]==HTTPRequest.RESULT_SUCCESS and reply[1]==200:result=JSON.parse_string(reply[3].get_string_from_utf8())
+	req.queue_free()
+	c.checking=false
+	if not clients.has(c.id) or c.play or c.inside or c.room!="":return
+	var external=Identity.verified(result)
+	var owner=Identity.resolve(profiles,c.key,external,m.link)
+	if owner=="" or (owner!=c.key and sessions.has(owner)):
+		send(c,{"t":"identity","msg":"Confira a verificação, o vínculo e se há outra sessão aberta."})
+		return
+	if owner==c.key:
+		var old=profiles.get_value(owner,"uid","")
+		profiles.set_value(owner,"uid",external)
+		if persist(c,c.hero):
+			send(c,{"t":"identity","linked":true,"msg":"Personagem vinculado."})
+		elif old=="":profiles.erase_section_key(owner,"uid")
+		return
+	var device=Crypto.new().generate_random_bytes(32).hex_encode()
+	var prior=profiles.get_value(owner,"device","")
+	profiles.set_value(owner,"device",device.sha256_text())
+	if not persist(c,c.hero):
+		profiles.set_value(owner,"device",prior)
+		return
+	send(c,{"t":"identity","device":device})

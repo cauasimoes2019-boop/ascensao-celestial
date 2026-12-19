@@ -1,8 +1,13 @@
 extends RefCounted
 const TALENT=["Coração da Espada","Olhos Celestiais","Alma da Alquimia","Corpo de Ferro","Elo das Feras","Memória Ancestral","Boa Fortuna","Espírito Sereno","Filho do Trovão","Compreensão"]
-const TABS=["Cultivo","Treino","Oficina","Jornada","Técnicas","Alquimia","Feras","Equipamento","Dao","Seita","Pessoas","Aparência","Linhagem","Biblioteca","Grandes seitas","Construções","Territórios"]
-const COUNT=[1,4,1,6,12,3,12,10,13,1,6,6,1,60,1,12,8]
+const TABS=["Cultivo","Treino","Oficina","Jornada","Técnicas","Alquimia","Feras","Equipamento","Dao","Seita","Pessoas","Aparência","Linhagem","Biblioteca","Grandes seitas","Construções","Territórios","Mercado","Extrato"]
+const COUNT=[1,4,1,6,12,3,12,10,13,1,6,6,1,60,1,12,8,9,12]
 var order={}
+const Bazaar=preload("res://bazaar.gd")
+var offers=[]
+var offer=0
+var price=4
+var approval=""
 const Guild=preload("res://orders.gd")
 var page=0
 var pick=0
@@ -66,14 +71,37 @@ func act(g,op):
 		"prev","next":
 			page=posmod(page+(1 if op=="next" else -1),TABS.size())
 			pick=0
-			if page>=14:o.send({"t":"order","op":"view"})
-		"less","more":pick=posmod(pick+(1 if op=="more" else -1),COUNT[page])
+			if page==17:market(o,"view")
+			if page in [14,15,16]:o.send({"t":"order","op":"view"})
+		"less","more":
+			pick=posmod(pick+(1 if op=="more" else -1),COUNT[page])
+			if page==17:market(o,"view")
+		"price":price=2 if price>=8192 else price*2
+		"offer":
+			if offers.size():offer=(offer+1)%offers.size()
+			approval=""
 		_:
+			if op.begins_with("market_"):
+				market(o,op.substr(7))
+				return
 			if op.begins_with("order_"):
 				o.send({"t":"order","op":op.substr(6),"name":g.hud.order_field.text.strip_edges(),"i":pick})
 				return
 			var mark=op.begins_with("seal")
 			o.send({"t":"life","op":"advance" if mark else ("legacy" if op=="inherit" else op),"i":int(op.right(1)) if mark else pick})
+func market(o,op):
+	var token=offers[offer][3] if offers.size()>offer else ""
+	if op=="accept" and token=="":return
+	if op not in ["view","cancel"]:
+		var key=op+str(pick)+"/"+str(price)+"/"+token
+		if approval!=key:
+			approval=key
+			o.g.path.say("Confirme a oferta com outro toque • taxa de 5% arredondada para cima")
+			return
+	approval=""
+	offers=[]
+	offer=0
+	o.send({"t":"market","op":op,"i":pick,"price":price,"token":token})
 func panel(h,x,y):
 	var g=h.game
 	var a=g.online.hero
@@ -180,6 +208,25 @@ func panel(h,x,y):
 				hint="Guerra com aviso de 24 horas"
 				if z.rival!="":hint="%s   •   %d × %d   •   %d min"%[z.rival,z.attack,z.defend,(z.start-Time.get_unix_time_from_system())/60]
 				actions=["Reivindicar","order_claim","Contribuir","order_fight","Encerrar","order_resolve","Atualizar","order_view"]
+		17:
+			label=Bazaar.ITEMS[pick]+"   ×%d"%Bazaar.amount(a,pick)
+			hint="Consulte as ofertas de outros jogadores"
+			if offers.size()>offer:
+				var ad=offers[offer]
+				hint="%s %s por %d pedras"%[ad[0],"compra" if ad[2] else "vende",ad[1]]
+			actions=["Preço %d"%price,"price","Consultar","market_view","Vender 1","market_sell","Encomendar 1","market_buy","Outra oferta","offer","Aceitar","market_accept"]
+			if a.has("listing"):
+				var item=a.listing
+				actions[0]="Cancelar ordem"
+				actions[1]="market_cancel"
+				actions[4]=Bazaar.ITEMS[int(item.item)]
+				actions[5]="market_view"
+				actions[6]=("Compra " if item.buy else "Venda ")+str(int(item.price))
+				actions[7]="market_view"
+		18:
+			label=Bazaar.currency(int(a.coin))
+			hint=a.sales[pick] if pick<a.sales.size() else "Sem registro"
+			actions=["Mercado paralelo","black"]
 	if COUNT[page]>1:
 		h.button(Rect2(x,y+275,58,54),"−","gate/less")
 		h.button(Rect2(x+444,y+275,58,54),"+","gate/more")

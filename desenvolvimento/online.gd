@@ -2,6 +2,9 @@ extends Node
 const VERSION=800
 const REGIONS=["Praça das Lanternas","Floresta Espiritual","Montanhas Celestiais","Cidade Imperial","Ruínas Ancestrais","Abismo Demoníaco","Planícies Carmesins","Deserto das Almas","Oceano Espiritual","Pico dos Imortais"]
 var flying=false
+var api=""
+var linked=false
+var account=preload("res://account.gd").new()
 const PUBLIC_URL="wss://servidor-jade-production.up.railway.app"
 var hero={}
 var pve=false
@@ -90,7 +93,12 @@ func connect_server(url,restore=""):
 func stop():
 	if active: ws.close()
 	active=false
+	api=""
+	linked=false
+	account.clear()
 	g.gate.order={}
+	g.gate.offers=[]
+	g.gate.approval=""
 	g.gate.page=0
 	g.gate.pick=0
 	pve=false
@@ -173,6 +181,10 @@ func _process(dt):
 				if muted:continue
 				messages.append(m.line)
 				if messages.size()>4:messages.pop_front()
+			"market":
+				if g.gate.page==17 and m.item==g.gate.pick:
+					g.gate.offers=m.rows
+					g.gate.offer=0
 			"order":g.gate.order=m.data
 			"notice":g.path.say(m.msg)
 			"hero":
@@ -182,7 +194,16 @@ func _process(dt):
 					var a=hero.life.look
 					g.hero.customize(int(a[0]),int(a[1]),int(a[2]),int(a[3]),int(a[4]),int(a[5]))
 					g.hero.equip(int(hero.weapon))
+			"identity":
+				if m.has("device"):
+					connect_server(PUBLIC_URL,m.device)
+					g.change("online")
+					return
+				account.note=m.get("msg","")
+				linked=m.get("linked",linked)
 			"hi":
+				api=m.get("api","") if endpoint==PUBLIC_URL else ""
+				linked=m.get("linked",false)
 				name_tag=m.name
 				score=int(m.score)
 				top=str(m.top)

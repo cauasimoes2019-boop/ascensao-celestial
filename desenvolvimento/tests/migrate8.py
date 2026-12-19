@@ -64,4 +64,4 @@ async def check():
             finally:
                 p.terminate()
                 p.wait()
-asyncio.run(check())
+if __name__=="__main__":asyncio.run(check())
