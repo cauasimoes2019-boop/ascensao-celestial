@@ -1,27 +1,34 @@
-# Ascensão Celestial
+# Ascensão Celestial · Santuário de Jade
 
-RPG de artes marciais e cultivação em 3D para Android. Alfa de testes em português, com nove desafios solo, cinco reinos e duelos entre dois celulares na mesma rede Wi-Fi.
+RPG de cultivação e artes marciais em português para Android ARM64. Alfa de testes com controle por toque.
 
-**[Baixar o APK para Android ARM64](https://github.com/cauasimoes2019-boop/ascensao-celestial/releases/download/v0.2.0/Ascensao-Celestial-0.2.apk)** · 27,8 MB
+**[Baixar instalador Android 0.2.0 · 27,8 MB](https://github.com/cauasimoes2019-boop/ascensao-celestial/releases/download/v0.2.0/Ascensao-Celestial-0.2.apk)**
 
-Baixe no navegador, abra o APK em Downloads e confirme no instalador do Android. Se já usa a versão 0.1 deste projeto, instale por cima para preservar o progresso local. Não é preciso baixar o código do repositório.
+Já tem o jogo? Abra com internet e toque em **Atualizar → Baixar → Fechar jogo**. Abra novamente e confira a versão **0.3.1** em Atualizações. Não desinstale, pois o progresso fica neste dispositivo. O instalador continua em 0.2.0 e recebe o pacote de conteúdo assinado ao atualizar.
 
-## Atualizações dentro do jogo
+![Meditação no Santuário de Jade](Santuario.png)
 
-Abra o jogo com internet. No menu inicial, toque em **Atualizar** quando houver novidades. Confira o tamanho, toque em **Baixar** e, após a verificação, feche o jogo pelo botão e abra novamente. Sem conexão, ainda dá para jogar o conteúdo instalado. Uma nova versão do motor ou do instalador poderá exigir outro APK.
+## Como cultivar sem lutar
 
-![Atualizações no Mirante de Jade](Atualizacoes.png)
+1. Abra **Cultivar** e escolha **Meditar e circular Qi**. O Qi entra sozinho. Para acelerar, toque quando a luz cruzar o arco dourado.
+2. Para evoluir de portas fechadas, inicie **Retiro isolado**. Pode fechar o jogo. Ao voltar, toque em **Encerrar e absorver**. A energia para de acumular quando o dantian enche ou após oito horas.
+3. Com Qi suficiente, escolha **Avançar estágio** ou **Romper reino**. Firme cada selo no arco dourado. Se errar, espere a próxima volta. Cada um dos oito reinos possui três estágios.
+4. Para treinar sua arma sem adversário, abra **Treinar formas**. Em **Meridianos**, use compreensão ou pedras para desenvolver o personagem.
 
-O primeiro pacote 0.2.1 inclui nomes dos guardiões e indicador de combo. O aplicativo 0.2.0 permanece instalado. A versão do conteúdo aparece na tela de atualizações.
+## Exploração e combate
 
-## Como jogar
+Em **Explorar**, use o controle esquerdo e aproxime-se dos pontos de coleta. O diário acompanha nove missões. A oficina permite preparar elixires, estudar o manual de Qi e fortalecer o talismã. Há quatro áreas pequenas, três seitas e um espírito companheiro. A escolha da seita é permanente após a confirmação.
 
-Toque na arma e escolha Treinar. Deslize com o polegar esquerdo para se mover e segure Atacar para encadear golpes. Medite parado para recuperar vida e acumular Qi. Com 100 Qi, toque em Romper reino.
+Em **Armas**, escolha entre espada, lança, punhos, sabre, cajado e adagas. A arena rende pedras e proficiência. Mantenha Atacar para encadear golpes. Defenda no momento do impacto e ataque em seguida. Em Ajustes, alterne entre câmera elevada e terceira pessoa.
 
-Em Duelo Wi-Fi, uma pessoa cria a sala e a outra informa o IP local. Usem a mesma versão e uma rede de confiança. A alfa ainda não oferece partidas pela internet.
+## Multiplayer
 
-## Verificação
+Duelo Wi-Fi funciona com duas instalações atualizadas na mesma rede de confiança. Uma cria a sala e a outra digita o IPv4 indicado. Os bônus de evolução solo ficam fora dos duelos.
 
-O APK é uma versão de teste. O arquivo SHA256SUMS contém os resumos dos pacotes distribuídos. O aplicativo confere a assinatura do manifesto e a integridade de cada pacote antes de ativá-lo.
+As partidas ranqueadas, salas por código e o chefe em dupla precisam de um servidor WSS compatível. **Não há servidor público ativo nesta versão.** Os testes foram feitos em computador com clientes locais. O desempenho em celulares físicos ainda precisa ser validado.
+
+## Distribuição
+
+Este repositório contém os arquivos de distribuição. Use o link de instalação acima. Os arquivos em pacote-apk são partes de montagem do instalador. O jogo verifica a assinatura do manifesto e a integridade dos pacotes. O arquivo SHA256SUMS identifica os downloads. Atualizações do motor ou do código nativo podem exigir outro APK.
 
 Produzido com Godot Engine. [Licença e créditos](https://godotengine.org/license/). Fontes Cinzel e Outfit sob SIL Open Font License.
