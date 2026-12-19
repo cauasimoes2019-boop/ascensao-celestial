@@ -445,14 +445,23 @@ func check_plaza(g):
 	await tap(g,"social/shop")
 	await tap(g,"social/mine")
 	while g.online.hero.ore!=1:await get_tree().process_frame
+	await get_tree().create_timer(.4).timeout
 	await tap(g,"social/offer")
 	while g.online.hero.offer=="":await get_tree().process_frame
 	await tap(g,"social/right")
 	await RenderingServer.frame_post_draw
 	g.get_viewport().get_texture().get_image().save_png("../city.png")
 	await tap(g,"social/view")
+	for i in 6:
+		await tap(g,"social/travel")
+		while g.online.zone!=(i+1)%6:await get_tree().process_frame
+		assert(g.land.visible==(g.online.zone!=0))
 	await tap(g,"social/leave")
 	assert(g.online.avatars.is_empty() and g.hero.visible)
+	await tap(g,"net/profile")
+	await tap(g,"net/ranks")
+	while g.online.ranks.size()!=6:await get_tree().process_frame
+	await tap(g,"net/lobby")
 	g.menu()
 	await get_tree().process_frame
 	await get_tree().process_frame

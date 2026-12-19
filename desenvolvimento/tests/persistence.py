@@ -31,6 +31,7 @@ async def test():
    for w in [a,b]:await send(w,t='social',op='enter')
    i=(await recv(b,'plaza'))['id']
    await send(a,t='social',op='group',to=i)
+   await asyncio.sleep(.2)
    await send(a,t='social',op='friend',to=i)
    saved=(await recv(a,'hero'))['data']
    await send(a,t='social',op='chat',channel='Grupo',text='Teste')
@@ -40,9 +41,11 @@ async def test():
    print('GROUP CHAT PASS')
    await send(b,t='social',op='mine')
    assert (await recv(b,'hero'))['data']['ore']==1
+   await asyncio.sleep(.2)
    await send(b,t='social',op='offer')
    offer=(await recv(b,'hero'))['data']['offer']
    assert offer
+   await asyncio.sleep(.2)
    for _ in range(2):await send(a,t='social',op='buy',to=i,offer=offer)
    saved=(await recv(a,'hero'))['data']
    assert saved['coin']==6 and saved['ore']==1

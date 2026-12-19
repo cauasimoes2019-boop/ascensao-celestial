@@ -398,7 +398,10 @@ func navigate(id):
 			game.change("online")
 			game.online.enqueue(op)
 			return
-		if op=="profile":game.change("profile")
+		if op=="ranks":
+			game.online.send({"t":"ranks"})
+			game.change("ranks")
+		elif op=="profile":game.change("profile")
 		elif op=="lobby":game.change("online")
 		elif op.begins_with("join"):game.online.send({"t":"action","action":"join","id":int(op.right(1))})
 		else:game.online.send({"t":"action","action":op})
@@ -433,6 +436,7 @@ func navigate(id):
 		"day":
 			game.path.data.sun=(game.path.data.sun+1)%3
 			game.save_progress()
+		"official": input_box.text=game.online.PUBLIC_URL
 		"connect": game.online.connect_server(input_box.text.strip_edges())
 		"raid": game.online.enqueue("raid")
 		"confirm_sect":
@@ -485,6 +489,15 @@ func panel(x,y):
 	var d=p.data
 	var scene=game.scene
 	var names={"looks":"Aparência","confirm":"Juramento","sanctuary":"Santuário","breath":"Meditação","retreat":"Retiro isolado","rite":"Travessia","ascended":"Ascensão","forms":"Formas marciais","arms":"Arsenal","workshop":"Oficina","sect":"Seitas","map":"Viajar","arena":"Arena","multi":"Multiplayer","online":"Arena online","stats":"Meridianos","settings":"Ajustes","quest":"Diário","orders":"Territórios"}
+	if scene=="ranks":
+		txt("Pódio mundial",x,y+139,37,GOLD)
+		txt("Arena   •   "+game.online.top,x,y+195,19,JADE)
+		for i in game.online.ranks.size():
+			var data=game.online.ranks[i]
+			txt(["Camada","Vitórias","Chefes","Forja","Pedras","Karma"][i],x,y+260+i*51,21,CREAM)
+			txt("Jade "+str(data[0])+"   •   "+str(int(data[1])+int(i==0)),x+240,y+260+i*51,21,GOLD)
+		row(x,y+610,"Voltar à arena","net/lobby")
+		return
 	if scene=="profile" and not game.online.hero.is_empty():
 		var a=game.online.hero
 		txt("Personagem online",x,y+139,37,GOLD)
@@ -496,7 +509,7 @@ func panel(x,y):
 		else:
 			for i in 3:button(Rect2(x+i*168,y+425,160,59),["Espada","Elixires","Corpo"][i],"net/join"+str(i+1),false,20)
 		pair(x,y+516,"Equipe 2 × 2","net/duo","Equipe 3 × 3","net/trio")
-		row(x,y+610,"Voltar à arena","net/lobby")
+		pair(x,y+610,"Pódio mundial","net/ranks","Voltar","net/lobby")
 		return
 	if scene in ["roots","ceremony","practice","training","threshold","arts","books","log","bag"]:
 		cultivation(x,y)
@@ -725,11 +738,11 @@ func ritual(x,y):
 func online_panel(x,y):
 	var o=game.online
 	if not o.active:
-		txt("Servidor de duelos   •   WSS",x,y+202,23,FAINT)
+		txt("Servidor Jade   •   Online",x,y+202,23,FAINT)
 		input_box.position=Vector2(x,y+239)
 		input_box.size=Vector2(502,64)
-		row(x,y+331,"Conectar","connect",true)
-		txt("Sem servidor público configurado.",x,y+446,21,FAINT)
+		pair(x,y+331,"Conectar","connect","Servidor Jade","official",true)
+		txt("O personagem online é separado do offline.",x,y+446,21,FAINT)
 	elif o.name_tag!="" and not o.queue:
 		txt(o.name_tag+"   •   %d pontos"%o.score,x,y+203,24,GOLD)
 		pair(x,y+245,"Ranqueada","rank","Chefe em dupla","raid",true)

@@ -69,7 +69,7 @@ func handle(c,m):
 			c.ws.close(1008)
 			return
 		var key=token.sha256_text()
-		if sessions.has(key):
+		if sessions.has(key) or (not profiles.has_section(key) and profiles.get_sections().size()>=1500):
 			c.ws.close(1008)
 			return
 		c.key=key
@@ -81,9 +81,25 @@ func handle(c,m):
 			return
 		c.score=db.get_value(key,"elo",1000)
 		send(c,{"t":"hi","score":c.score,"name":"Jade "+key.left(5),"top":table(),"war":[war.get_value("score","1",0),war.get_value("score","2",0),war.get_value("score","3",0)]})
+	elif m.get("t")=="ranks":
+		if Time.get_ticks_msec()<c.next_rank:return
+		c.next_rank=Time.get_ticks_msec()+3000
+		var tops=[]
+		for field in ["level","wins","boss","forge","coin","karma"]:
+			var best=-1
+			var tag=""
+			for account in profiles.get_sections():
+				var value=profiles.get_value(account,"hero",{}).get(field,0)
+				if value>best:
+					best=value
+					tag=account.left(5)
+			tops.append([tag,best])
+		send(c,{"t":"ranks","tops":tops,"top":table()})
 	elif m.get("t")=="social":social(c,m)
 	elif m.get("t")=="action" and not c.play and c.room=="":
-		act(c,m)
+		if Time.get_ticks_msec()>=c.next_write:
+			c.next_write=Time.get_ticks_msec()+150
+			act(c,m)
 	elif m.get("t")=="queue" and not c.play and c.room=="":
 		var kind=m.get("mode")
 		var code=m.get("room","")
@@ -112,14 +128,14 @@ func handle(c,m):
 		c.mask=(c.mask&6)|(int(m.b)&15)
 		c.silence=0
 func _process(dt):
-	if listener.is_connection_available() and clients.size()<96:
+	if listener.is_connection_available() and clients.size()<32:
 		var socket=listener.take_connection()
 		var ws=WebSocketPeer.new()
 		ws.inbound_buffer_size=8192
 		ws.max_queued_packets=48
 		if ws.accept_stream(socket)==OK:
 			uid+=1
-			clients[uid]={"id":uid,"inside":false,"team":0,"x":uid%12,"y":uid%8,"next_chat":0,"next_step":0,"ws":ws,"key":"","score":1000,"room":"","mode":"","sect":0,"play":false,"arm":0,"motion":Vector2.ZERO,"mask":0,"silence":0.0,"idle":0.0,"ping":0.0,"socket":socket,"rate":0.0}
+			clients[uid]={"next_rank":0,"next_write":0,"zone":0,"id":uid,"inside":false,"team":0,"x":uid%12,"y":uid%8,"next_chat":0,"next_step":0,"ws":ws,"key":"","score":1000,"room":"","mode":"","sect":0,"play":false,"arm":0,"motion":Vector2.ZERO,"mask":0,"silence":0.0,"idle":0.0,"ping":0.0,"socket":socket,"rate":0.0}
 	for id in clients.keys():
 		var c=clients[id]
 		c.ws.poll()
@@ -287,7 +303,7 @@ func plaza(dt):
 	var rows=[]
 	for c in clients.values():
 		if not c.get("inside",false) or c.play:continue
-		rows.append([c.id,c.key.left(5),c.x,c.y,c.hero.level,c.hero.sect,c.team,c.score,c.hero.weapon,c.hero.offer])
+		rows.append([c.id,c.key.left(5),c.x,c.y,c.hero.level,c.hero.sect,c.team,c.score,c.hero.weapon,c.hero.offer,c.zone])
 	for c in clients.values():
 		if c.get("inside",false) and not c.play:send(c,{"t":"plaza","list":rows,"id":c.id})
 func social(c,m):
@@ -299,8 +315,15 @@ func social(c,m):
 	if not c.inside:return
 	var target=clients.get(int(m.to)) if typeof(m.get("to"))==TYPE_FLOAT else null
 	if target!=null and (not target.inside or target.play):target=null
+	if op in ["buy","offer","friend","mine"]:
+		if Time.get_ticks_msec()<c.next_write:return
+		c.next_write=Time.get_ticks_msec()+150
 	match op:
 		"mine","offer","buy":market(c,target,op,m)
+		"travel":
+			c.zone=(c.zone+1)%6
+			c.x=5
+			c.y=4
 		"leave":
 			c.inside=false
 			c.team=0
@@ -341,7 +364,7 @@ func social(c,m):
 				match mode:
 					"Global":pass
 					"Região":
-						if c.x/6!=peer.x/6:continue
+						if c.zone!=peer.zone:continue
 					"Seita":
 						if not c.hero.sect or peer.hero.sect!=c.hero.sect:continue
 					"Grupo":
@@ -357,7 +380,7 @@ func market(c,target,op,m):
 		var now=int(Time.get_unix_time_from_system())
 		if now<p.mining or p.rest:return
 		p.mining=now+90
-		p.ore+=1
+		p.ore+=1+int(c.zone>=4 and p.level>=9)
 		persist(c,p)
 	elif op=="offer":
 		if p.offer!="":

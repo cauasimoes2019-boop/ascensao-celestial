@@ -1,6 +1,9 @@
 extends Node
 const VERSION=700
+const PUBLIC_URL="wss://servidor-jade-production.up.railway.app"
 var hero={}
+var ranks=[]
+var zone=0
 var team=[]
 var waiting=false
 var ws=WebSocketPeer.new()
@@ -22,7 +25,8 @@ func bind(owner):
 	g=owner
 	var cfg=ConfigFile.new()
 	cfg.load("user://portal.cfg")
-	endpoint=cfg.get_value("remote","url","")
+	endpoint=cfg.get_value("remote","url",PUBLIC_URL)
+	if endpoint=="" or endpoint.begins_with("ws://"):endpoint=PUBLIC_URL
 func connect_server(url):
 	stop()
 	if not url.begins_with("wss://") and not (OS.has_feature("editor") and url.begins_with("ws://127.0.0.1:")):
@@ -39,7 +43,7 @@ func connect_server(url):
 	cfg.save("user://portal.cfg")
 	ws=WebSocketPeer.new()
 	active=ws.connect_to_url(url)==OK
-	status="Conectando…" if active else "Endereço indisponível"
+	status="Conectando… O servidor pode levar até 1 min." if active else "Endereço indisponível"
 	clock=0
 func stop():
 	if active: ws.close()
@@ -49,6 +53,8 @@ func stop():
 	people=[]
 	messages=[]
 	selected=0
+	ranks=[]
+	zone=0
 	league=""
 	logged=false
 	queue=false
@@ -68,7 +74,7 @@ func _process(dt):
 	if not active: return
 	ws.poll()
 	clock+=dt
-	if ws.get_ready_state()==WebSocketPeer.STATE_CLOSED or clock>15:
+	if ws.get_ready_state()==WebSocketPeer.STATE_CLOSED or clock>(15 if name_tag!="" else 60):
 		stop()
 		g.menu()
 		g.change("online")
@@ -83,9 +89,23 @@ func _process(dt):
 		var m=JSON.parse_string(ws.get_packet().get_string_from_utf8())
 		if not m is Dictionary: continue
 		match m.get("t",""):
+			"ranks":
+				ranks=m.tops
+				top=m.top
 			"plaza":
 				people=m.list
 				local_id=int(m.id)
+				for a in people:
+					if a[0]==local_id and a.size()>10 and zone!=int(a[10]):
+						zone=int(a[10])
+						if g.scene=="plaza":
+							clear_world()
+							g.terrace.visible=zone==0
+							g.land.visible=zone!=0
+							if zone:
+								g.land.enter(g,zone)
+								g.land.pet.hide()
+								g.land.guide.hide()
 			"chat":
 				messages.append(m.line)
 				if messages.size()>4:messages.pop_front()
@@ -143,7 +163,9 @@ func social(op,field):
 	if op.begins_with("select"):
 		selected=int(op.substr(6))
 		return
-	if op=="enter":g.change("plaza")
+	if op=="enter":
+		g.change("plaza")
+		zone=0
 	if op=="leave":g.change("online")
 	send({"t":"social","op":"walk" if op in ["up","down","left","right"] else op,"dir":op,"channel":CHANNELS[channel],"text":field.text if op=="chat" else "","to":selected,"offer":offer_id})
 	if op=="chat":field.clear()
@@ -154,13 +176,14 @@ func plaza(h,field):
 	h.box(Rect2(x,y,576,72),Color("0b2330ed"))
 	h.button(Rect2(x+412,y+9,150,54),"Ver 3D" if overview else "Mapa","social/view",false,20)
 	h.box(Rect2(x,y+445,576,212),Color("0b2330ed"))
-	h.txt("Praça dos cultivadores",x+20,y+56,31,h.GOLD)
+	h.button(Rect2(x+14,y+9,386,54),("Praça" if not zone else g.path.MAPS[zone])+"   ›","social/travel",false,20)
 	h.button(Rect2(x+943,y+12,155,56),"Voltar","social/leave",false,20)
 	for i in (96 if overview else 0):
 		h.box(Rect2(x+18+(i%12)*46,y+88+(i/12)*44,44,42),Color("163936" if i%12<6 else "253a52"))
 	offer_id=""
 	var desc="Toque em outro cultivador"
 	for a in people:
+		if a.size()>10 and a[10]!=zone:continue
 		var rect=Rect2(x+18+a[2]*46,y+88+a[3]*44,44,42)
 		if not overview:
 			if not avatars.has(int(a[0])):continue
@@ -206,6 +229,7 @@ func world(dt):
 	g.camera.look_at(Vector3(3.2,0,0))
 	var seen={}
 	for row in people:
+		if row.size()>10 and row[10]!=zone:continue
 		var id=int(row[0])
 		if seen.size()>=12 and id!=local_id:continue
 		seen[id]=true

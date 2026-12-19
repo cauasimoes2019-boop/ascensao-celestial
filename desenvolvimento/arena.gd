@@ -127,6 +127,7 @@ func save_progress():
 func change(next):
 	if scene=="plaza" and next!=scene:
 		online.clear_world()
+		land.idx=-1
 		hero.show()
 	land.visible=next=="world"
 	sanctuary.visible=next in ["breath","retreat","rite","ascended","practice","forms","sanctuary"]
