@@ -76,3 +76,40 @@ async def teams():
  finally:p.terminate();p.wait()
 asyncio.run(test())
 asyncio.run(teams())
+
+async def extra():
+ import hashlib
+ p=start()
+ try:
+  await asyncio.sleep(.8)
+  token=secrets.token_hex(32)
+  backup=secrets.token_hex(32)
+  a,h=await connect(token)
+  await send(a,t='backup',digest=hashlib.sha256(backup.encode()).hexdigest())
+  await recv(a,'backup')
+  await a.close()
+  await asyncio.sleep(.4)
+  a=await websockets.connect('ws://127.0.0.1:8855')
+  await send(a,t='auth',ticket=backup,v=700,recover=True)
+  assert (await recv(a,'hero'))['data']==h
+  await recv(a,'hi')
+  print('RECOVERY PASS')
+  b,_=await connect(secrets.token_hex(32))
+  for w in (a,b):await send(w,t='social',op='enter')
+  ident=(await recv(b,'plaza'))['id']
+  await send(a,t='social',op='bid',price=0)
+  assert (await recv(a,'hero'))['data']['coin']==8
+  await send(b,t='social',op='bid',price=2)
+  assert (await recv(b,'hero'))['data']['coin']==6
+  assert (await recv(a,'hero'))['data']['coin']==10
+  print('BID REFUND PASS')
+  for w in (a,b):await send(w,t='social',op='wild')
+  await asyncio.sleep(.5)
+  await send(a,t='social',op='challenge',to=ident)
+  assert (await recv(a,'start'))['seat']==0
+  await b.close()
+  assert (await recv(a,'hero'))['data']['karma']==-1
+  await a.close()
+  print('WILD PASS')
+ finally:p.terminate();p.wait()
+asyncio.run(extra())

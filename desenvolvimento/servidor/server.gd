@@ -15,6 +15,7 @@ func _initialize():
 		push_error("Arquivo de personagens ilegível. Inicialização cancelada.")
 		quit(1)
 		return
+	load_lot()
 	db.load("user://ranking.cfg")
 	war.load("user://guerra.cfg")
 	var cloud=OS.get_environment("JADE_DEPLOY")=="railway"
@@ -40,6 +41,12 @@ func pair(c,b):
 	sim.start(c.arm,b.arm,false,1,0,0)
 	var match_data={"p":[c,b],"sim":sim,"tick":0.0,"rated":c.mode=="rank","time":0.0}
 	match_data.raid=c.mode=="raid"
+	match_data.wild=c.mode=="wild"
+	if match_data.wild:
+		for i in 2:
+			var stats=match_data.p[i].hero
+			sim.fighters[i].maxhp+=stats.level*2+stats.forge*3
+			sim.fighters[i].hp=sim.fighters[i].maxhp
 	if match_data.raid:
 		match_data.pool=720
 		match_data.lanes=[]
@@ -69,6 +76,16 @@ func handle(c,m):
 			c.ws.close(1008)
 			return
 		var key=token.sha256_text()
+		if m.get("recover",false)==true:
+			var owner=""
+			for id in profiles.get_sections():
+				if profiles.get_value(id,"backup","")==key:
+					owner=id
+					break
+			if owner=="":
+				c.ws.close(1008)
+				return
+			key=owner
 		if sessions.has(key) or (not profiles.has_section(key) and profiles.get_sections().size()>=1500):
 			c.ws.close(1008)
 			return
@@ -81,6 +98,15 @@ func handle(c,m):
 			return
 		c.score=db.get_value(key,"elo",1000)
 		send(c,{"t":"hi","score":c.score,"name":"Jade "+key.left(5),"top":table(),"war":[war.get_value("score","1",0),war.get_value("score","2",0),war.get_value("score","3",0)]})
+	elif m.get("t")=="backup" and not c.play and c.room=="":
+		if Time.get_ticks_msec()<c.next_write:return
+		c.next_write=Time.get_ticks_msec()+2000
+		var backup=m.get("digest","")
+		if not backup is String or backup.length()!=64 or not backup.is_valid_hex_number():return
+		var old=profiles.get_value(c.key,"backup","")
+		profiles.set_value(c.key,"backup",backup)
+		if persist(c,c.hero):send(c,{"t":"backup"})
+		else:profiles.set_value(c.key,"backup",old)
 	elif m.get("t")=="ranks":
 		if Time.get_ticks_msec()<c.next_rank:return
 		c.next_rank=Time.get_ticks_msec()+3000
@@ -135,7 +161,7 @@ func _process(dt):
 		ws.max_queued_packets=48
 		if ws.accept_stream(socket)==OK:
 			uid+=1
-			clients[uid]={"next_rank":0,"next_write":0,"zone":0,"id":uid,"inside":false,"team":0,"x":uid%12,"y":uid%8,"next_chat":0,"next_step":0,"ws":ws,"key":"","score":1000,"room":"","mode":"","sect":0,"play":false,"arm":0,"motion":Vector2.ZERO,"mask":0,"silence":0.0,"idle":0.0,"ping":0.0,"socket":socket,"rate":0.0}
+			clients[uid]={"next_rank":0,"next_write":0,"zone":0,"wild":false,"id":uid,"inside":false,"team":0,"x":uid%12,"y":uid%8,"next_chat":0,"next_step":0,"ws":ws,"key":"","score":1000,"room":"","mode":"","sect":0,"play":false,"arm":0,"motion":Vector2.ZERO,"mask":0,"silence":0.0,"idle":0.0,"ping":0.0,"socket":socket,"rate":0.0}
 	for id in clients.keys():
 		var c=clients[id]
 		c.ws.poll()
@@ -195,6 +221,14 @@ func advance(game):
 		if s.ended>=0:
 			c.play=false
 			if game.rated and s.ended==i:award(c,false)
+			if game.wild and s.ended==i:
+				var prize=c.hero.duplicate(true)
+				if game.p[1-i].hero.karma<0:
+					prize.karma+=1
+					prize.coin+=3
+				else:prize.karma-=1
+				prize.wins+=1
+				persist(c,prize)
 			if game.rated and s.ended!=2:
 				c.score=maxi(0,c.score+(16 if s.ended==i else -16))
 				db.set_value(c.key,"elo",c.score)
@@ -300,12 +334,13 @@ func plaza(dt):
 	sync+=dt
 	if sync<.2:return
 	sync=0.
+	settle()
 	var rows=[]
 	for c in clients.values():
 		if not c.get("inside",false) or c.play:continue
-		rows.append([c.id,c.key.left(5),c.x,c.y,c.hero.level,c.hero.sect,c.team,c.score,c.hero.weapon,c.hero.offer,c.zone])
+		rows.append([c.id,c.key.left(5),c.x,c.y,c.hero.level,c.hero.sect,c.team,c.score,c.hero.weapon,c.hero.offer,c.zone,c.wild,c.hero.karma])
 	for c in clients.values():
-		if c.get("inside",false) and not c.play:send(c,{"t":"plaza","list":rows,"id":c.id})
+		if c.get("inside",false) and not c.play:send(c,{"t":"plaza","list":rows,"id":c.id,"bid":lot(),"left":seconds_left()})
 func social(c,m):
 	if c.play or c.room!="":return
 	var op=m.get("op","")
@@ -315,16 +350,30 @@ func social(c,m):
 	if not c.inside:return
 	var target=clients.get(int(m.to)) if typeof(m.get("to"))==TYPE_FLOAT else null
 	if target!=null and (not target.inside or target.play):target=null
-	if op in ["buy","offer","friend","mine"]:
+	if op in ["buy","offer","friend","mine","bid"]:
 		if Time.get_ticks_msec()<c.next_write:return
 		c.next_write=Time.get_ticks_msec()+150
 	match op:
+		"bid":place_bid(c,m)
 		"mine","offer","buy":market(c,target,op,m)
+		"wild":
+			if not c.hero.rest:c.wild=not c.wild
+		"challenge":
+			if target==null or target.id==c.id or not target.wild or not c.wild or c.zone!=target.zone or target.room!="" or c.hero.rest or target.hero.rest:return
+			for peer in [c,target]:
+				peer.mode="wild"
+				peer.arm=peer.hero.weapon
+				peer.inside=false
+				peer.wild=false
+				peer.team=0
+			pair(c,target)
 		"travel":
+			c.wild=false
 			c.zone=(c.zone+1)%6
 			c.x=5
 			c.y=4
 		"leave":
+			c.wild=false
 			c.inside=false
 			c.team=0
 		"walk":
@@ -462,3 +511,62 @@ func team_step(game):
 			if done:c.play=false
 			send(c,{"t":"state","f":frames,"wait":s.countdown,"end":result,"score":c.score,"team":score,"waiting":s.ended>=0})
 	if done:games.erase(game)
+
+var high=""
+var price=0
+var deadline=0
+func lot():return price
+func seconds_left():return maxi(0,deadline-int(Time.get_unix_time_from_system()))
+func load_lot():
+	for id in profiles.get_sections():
+		if profiles.get_value(id,"bid",0)>0:
+			high=id
+			price=profiles.get_value(id,"bid")
+			deadline=profiles.get_value(id,"deadline")
+			return
+func notify_balance(id):
+	for peer in clients.values():
+		if peer.key==id:
+			peer.hero=profiles.get_value(id,"hero").duplicate(true)
+			send(peer,{"t":"hero","data":peer.hero})
+func place_bid(c,m):
+	if m.get("price")!=price or c.key==high or c.hero.coin<price+2 or (price and seconds_left()==0):return
+	var buyer=c.hero.duplicate(true)
+	var previous={}
+	if high!="":
+		previous=profiles.get_value(high,"hero")
+		var refund=previous.duplicate(true)
+		refund.coin+=price
+		profiles.set_value(high,"hero",refund)
+		profiles.set_value(high,"bid",0)
+	var until=deadline if price else int(Time.get_unix_time_from_system())+60
+	buyer.coin-=price+2
+	profiles.set_value(c.key,"bid",price+2)
+	profiles.set_value(c.key,"deadline",until)
+	if not persist(c,buyer):
+		profiles.set_value(c.key,"bid",0)
+		if high!="":
+			profiles.set_value(high,"hero",previous)
+			profiles.set_value(high,"bid",price)
+		return
+	if high!="":notify_balance(high)
+	high=c.key
+	price+=2
+	deadline=until
+func settle():
+	if high=="" or seconds_left()>0:return
+	var prev=profiles.get_value(high,"hero")
+	var winner=prev.duplicate(true)
+	winner.ore+=5
+	winner.sales.push_front("Leilão • 5 minérios por %d pedras"%price)
+	if winner.sales.size()>12:winner.sales.pop_back()
+	profiles.set_value(high,"hero",winner)
+	profiles.set_value(high,"bid",0)
+	if profiles.save("user://heroes.next")!=OK or DirAccess.open("user://").rename("heroes.next","heroes.cfg")!=OK:
+		profiles.set_value(high,"hero",prev)
+		profiles.set_value(high,"bid",price)
+		return
+	notify_balance(high)
+	high=""
+	price=0
+	deadline=0
