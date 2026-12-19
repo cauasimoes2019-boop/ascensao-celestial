@@ -1,7 +1,9 @@
 extends RefCounted
 const TALENT=["Coração da Espada","Olhos Celestiais","Alma da Alquimia","Corpo de Ferro","Elo das Feras","Memória Ancestral","Boa Fortuna","Espírito Sereno","Filho do Trovão","Compreensão"]
-const TABS=["Cultivo","Treino","Oficina","Jornada","Técnicas","Alquimia","Feras","Equipamento","Dao","Seita","Pessoas","Aparência","Linhagem","Biblioteca"]
-const COUNT=[1,4,1,6,12,3,12,10,13,1,6,6,1,60]
+const TABS=["Cultivo","Treino","Oficina","Jornada","Técnicas","Alquimia","Feras","Equipamento","Dao","Seita","Pessoas","Aparência","Linhagem","Biblioteca","Grandes seitas","Construções","Territórios"]
+const COUNT=[1,4,1,6,12,3,12,10,13,1,6,6,1,60,1,12,8]
+var order={}
+const Guild=preload("res://orders.gd")
 var page=0
 var pick=0
 var destination=""
@@ -64,8 +66,12 @@ func act(g,op):
 		"prev","next":
 			page=posmod(page+(1 if op=="next" else -1),TABS.size())
 			pick=0
+			if page>=14:o.send({"t":"order","op":"view"})
 		"less","more":pick=posmod(pick+(1 if op=="more" else -1),COUNT[page])
 		_:
+			if op.begins_with("order_"):
+				o.send({"t":"order","op":op.substr(6),"name":g.hud.order_field.text.strip_edges(),"i":pick})
+				return
 			var mark=op.begins_with("seal")
 			o.send({"t":"life","op":"advance" if mark else ("legacy" if op=="inherit" else op),"i":int(op.right(1)) if mark else pick})
 func panel(h,x,y):
@@ -116,7 +122,10 @@ func panel(h,x,y):
 		6:
 			label=g.jade.PET[pick]
 			hint=g.path.MAPS[pick/2]+"   •   %d ervas"%d.herb
-			actions=["Capturar / usar","catch","Alimentar","feed"]
+			if j.pets.has(str(pick)):
+				var pet=j.pets[str(pick)]
+				hint="Grau %d   •   Vínculo %d   •   Ovos %d"%[pet[0],pet[1],a.eggs.size()]
+			actions=["Capturar / usar","catch","Alimentar","feed","Cruzar","breed","Chocar","hatch","Desmontar" if a.mount else "Montar","mount","Colher","gather"]
 		7:
 			label=g.journey.PARTS[pick]
 			var item=r.gear[pick]
@@ -146,6 +155,31 @@ func panel(h,x,y):
 			label=g.jade.title(pick)
 			hint="Espaço %d de 4"%(a.slot+1)
 			actions=["Equipar","equip","Mudar espaço","slot"]
+		14,15,16:
+			if order.is_empty():
+				label="Consultando seitas…"
+				actions=["Consultar","order_view"]
+			elif page==14:
+				h.order_field.position=Vector2(x+545,y+110)
+				h.order_field.size=Vector2(348,63)
+				h.order_field.show()
+				label="Sem seita" if order.tag=="" else order.tag+"   •   "+Guild.ROLES[int(order.rank)]
+				hint="Membros %d / 50   •   Tesouro %d"%[order.size,order.fund]
+				if order.tag=="":hint="Núcleo de Jade   •   5.000 pedras   •   1 chefe"
+				actions=["Fundar","order_found","Entrar","order_join"] if order.tag=="" else ["Doar 10","order_give","Aliança","order_peace"]
+				actions.append_array(["Atualizar","order_view"])
+				h.txt(", ".join(order.names).left(40),x,y+585,20,h.JADE)
+			elif page==15:
+				label=Guild.BUILDINGS[pick]
+				var lv=int(order.build[pick]) if order.build.size()==12 else 0
+				hint="Nível %d   •   Custo %d   •   Tesouro %d"%[lv,30*(lv+1),order.fund]
+				actions=["Construir","order_build","Atualizar","order_view"]
+			else:
+				var z=order.lands[pick]
+				label=Guild.LANDS[pick]+"   •   "+("Livre" if z.lord=="" else z.lord)
+				hint="Guerra com aviso de 24 horas"
+				if z.rival!="":hint="%s   •   %d × %d   •   %d min"%[z.rival,z.attack,z.defend,(z.start-Time.get_unix_time_from_system())/60]
+				actions=["Reivindicar","order_claim","Contribuir","order_fight","Encerrar","order_resolve","Atualizar","order_view"]
 	if COUNT[page]>1:
 		h.button(Rect2(x,y+275,58,54),"−","gate/less")
 		h.button(Rect2(x+444,y+275,58,54),"+","gate/more")

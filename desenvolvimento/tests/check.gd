@@ -460,9 +460,9 @@ func check_plaza(g):
 	while not g.online.wild:await get_tree().process_frame
 	await tap(g,"social/mute")
 	assert(g.online.muted)
-	for i in 6:
+	for i in 10:
 		await tap(g,"social/travel")
-		while g.online.zone!=(i+1)%6:await get_tree().process_frame
+		while g.online.zone!=(i+1)%10:await get_tree().process_frame
 		assert(g.land.visible==(g.online.zone!=0))
 	await tap(g,"social/leave")
 	assert(g.online.avatars.is_empty() and g.hero.visible)
@@ -499,7 +499,7 @@ func eight(g):
 	assert(g.online.hero.ore==1)
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png("../life8.png")
-	for k in 14:
+	for k in g.gate.TABS.size():
 		await tap(g,"gate/next")
 		if g.gate.COUNT[g.gate.page]>1:await tap(g,"gate/more")
 	await tap(g,"net/lobby")

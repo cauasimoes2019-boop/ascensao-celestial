@@ -35,3 +35,11 @@ jobs:
           timeout 20 godot --headless -s life.gd 2>&1 | tee /tmp/life.log
           grep 'LIFE PASS' /tmp/life.log
           ! grep -q 'SCRIPT ERROR' /tmp/life.log
+          cp ../desenvolvimento/tests/orders8.gd .
+          timeout 20 godot --headless -s orders8.gd 2>&1 | tee /tmp/orders.log
+          grep 'ORDERS PASS' /tmp/orders.log
+          ! grep -q 'SCRIPT ERROR' /tmp/orders.log
+          cp ../desenvolvimento/tests/spirits8.gd .
+          timeout 20 godot --headless -s spirits8.gd 2>&1 | tee /tmp/spirits.log
+          grep 'SPIRITS PASS' /tmp/spirits.log
+          ! grep -q 'SCRIPT ERROR' /tmp/spirits.log

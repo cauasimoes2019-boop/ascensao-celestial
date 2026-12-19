@@ -1,5 +1,7 @@
 extends Node
 const VERSION=800
+const REGIONS=["Praça das Lanternas","Floresta Espiritual","Montanhas Celestiais","Cidade Imperial","Ruínas Ancestrais","Abismo Demoníaco","Planícies Carmesins","Deserto das Almas","Oceano Espiritual","Pico dos Imortais"]
+var flying=false
 const PUBLIC_URL="wss://servidor-jade-production.up.railway.app"
 var hero={}
 var pve=false
@@ -88,6 +90,9 @@ func connect_server(url,restore=""):
 func stop():
 	if active: ws.close()
 	active=false
+	g.gate.order={}
+	g.gate.page=0
+	g.gate.pick=0
 	pve=false
 	roam=false
 	approval=""
@@ -151,7 +156,9 @@ func _process(dt):
 				left=int(m.get("left",0))
 				local_id=int(m.id)
 				for a in people:
-					if a[0]==local_id and a.size()>11:wild=a[11]
+					if a[0]==local_id and a.size()>11:
+						wild=a[11]
+						flying=a.size()>16 and a[16]
 					if a[0]==local_id and a.size()>10 and zone!=int(a[10]):
 						zone=int(a[10])
 						if g.scene=="plaza":
@@ -159,13 +166,14 @@ func _process(dt):
 							g.terrace.visible=zone==0
 							g.land.visible=zone!=0
 							if zone:
-								g.land.enter(g,zone)
+								g.land.enter(g,0 if zone==1 else zone)
 								g.land.pet.hide()
 								g.land.guide.hide()
 			"chat":
 				if muted:continue
 				messages.append(m.line)
 				if messages.size()>4:messages.pop_front()
+			"order":g.gate.order=m.data
 			"notice":g.path.say(m.msg)
 			"hero":
 				hero=m.data
@@ -269,7 +277,7 @@ func plaza(h,field):
 	h.box(Rect2(x,y,576,72),Color("0b2330ed"))
 	h.button(Rect2(x+412,y+9,150,54),"Ver 3D" if overview else "Mapa","social/view",false,20)
 	h.box(Rect2(x,y+445,576,212),Color("0b2330ed"))
-	h.button(Rect2(x+14,y+9,386,54),("Praça" if not zone else g.path.MAPS[zone])+"   ›","social/travel",false,20)
+	h.button(Rect2(x+14,y+9,386,54),REGIONS[zone]+"   ›","social/travel",false,20)
 	h.button(Rect2(x+956,y+12,155,56),"Voltar","social/leave",false,20)
 	for i in (96 if overview else 0):
 		h.box(Rect2(x+18+(i%12)*46,y+88+(i/12)*44,44,42),Color("163936" if i%12<6 else "253a52"))
@@ -329,7 +337,7 @@ func motion(jump=false,roll=false):
 	moving=v.length()>.01
 	step_timer=.11
 func roam_panel(h):
-	h.button(Rect2(36,28,285,62),("Praça" if not zone else g.path.MAPS[zone])+"   ›","social/travel",false,20)
+	h.button(Rect2(36,28,285,62),REGIONS[zone]+"   ›","social/travel",false,20)
 	h.button(Rect2(h.w-260,28,226,62),"Praça e chat","social/roam",false,21)
 	h.button(Rect2(h.w-500,28,222,62),"Cultivar","social/cultivate",true,21)
 	h.draw_circle(Vector2(172,h.h-153),83,Color("0b2330bb"))
@@ -338,6 +346,7 @@ func roam_panel(h):
 	h.button(Rect2(h.w-224,h.h-122,180,80),"Pular","social/jump",true,23)
 	h.button(Rect2(h.w-422,h.h-122,180,80),"Esquivar","social/roll",false,23)
 	h.button(Rect2(h.w-224,h.h-218,180,80),"Colher","gate/gather",false,23)
+	h.button(Rect2(h.w-422,h.h-218,180,80),"Pousar" if flying else "Voar","social/fly",false,23)
 	h.txt("%d ervas   •   %d minérios"%[hero.life.herb,hero.ore],h.w*.5,h.h-50,21,h.CREAM,true)
 
 var shop=false
@@ -368,10 +377,31 @@ func world(dt):
 				var look=row[13]
 				actor.customize(int(look[0]),int(look[1]),int(look[2]),int(look[3]),int(look[4]),int(look[5]))
 			actor.equip(int(row[8]))
+			var blade=preload("res://shapes.gd").new()
+			blade.beam(Vector3(0,.025,-.9),Vector3(0,.025,1.65),.19,.01,"abf6f1",6,.35)
+			blade.beam(Vector3(-.32,.05,-.78),Vector3(.32,.05,-.78),.06,.06,"ffbf56")
+			blade.beam(Vector3(0,.05,-.78),Vector3(0,.05,-1.32),.065,.05,"263b60")
+			blade.build(actor).name="Flight"
 			actor.position=pos
 			actor.scale=Vector3.ONE*.62
 			avatars[id]=actor
 		var a=avatars[id]
+		a.get_node("Flight").visible=row.size()>16 and row[16]
+		var pet=row[17] if row.size()>17 else []
+		if a.get_meta("pet",[])!=pet:
+			a.set_meta("pet",pet)
+			if a.has_node("Spirit"):
+				var old=a.get_node("Spirit")
+				a.remove_child(old)
+				old.queue_free()
+			if pet.size()==4:
+				var spirit=preload("res://spirits.gd").new()
+				spirit.name="Spirit"
+				spirit.make(a,int(pet[0]),int(pet[1]),pet[2])
+				if pet[3]:spirit.scale=Vector3.ONE*1.5
+				else:spirit.position=Vector3(.86,0,-.58)
+		if a.has_node("Spirit"):a.get_node("Spirit").animate(g.time)
+		a.rig.position.y=.76 if pet.size()==4 and pet[3] else 0.
 		var delta=pos-a.position
 		if delta.length()>.02:a.rotation.y=atan2(delta.x,delta.z)
 		a.position=a.position.move_toward(pos,dt*4.5)

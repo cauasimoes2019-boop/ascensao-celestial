@@ -1,0 +1,32 @@
+extends SceneTree
+const Guild=preload("res://orders.gd")
+func _initialize():
+	var db=ConfigFile.new()
+	var guild=Guild.new()
+	guild.load_from(db)
+	var now=100000
+	var p={"coin":15000,"level":18,"boss":1,"ore":10}
+	for name in ["AURORA","LUA"]:
+		assert(guild.apply(name,p,"found",name,0,now)=="")
+		assert(guild.apply(name,p,"claim","",0,now)!="")
+		for k in 4:assert(guild.apply(name+str(k),p,"join",name,0,now)=="")
+		assert(guild.view(name).active)
+		assert(guild.apply(name+"0",p,"build","",0,now)!="")
+	assert(guild.apply("AURORA",p,"claim","",0,now)=="")
+	assert(guild.apply("LUA",p,"claim","",0,now)=="")
+	assert(guild.apply("LUA",p,"fight","",0,now)!="")
+	guild.write(db)
+	var again=ConfigFile.new()
+	assert(again.parse(db.encode_to_text())==OK)
+	guild=Guild.new()
+	guild.load_from(again)
+	assert(guild.apply("LUA",p,"fight","",0,now+86400)=="")
+	assert(guild.apply("LUA",p,"fight","",0,now+86401)!="")
+	assert(guild.apply("LUA",p,"resolve","",0,now+90000)=="")
+	for j in 3:assert(guild.apply("LUA",p,"give","",0,now)=="")
+	assert(guild.apply("LUA",p,"build","",2,now)=="")
+	guild.write(again)
+	guild.load_from(again)
+	assert(guild.zones[0].lord=="LUA" and guild.houses.LUA.build[2]==1 and p.ore==9)
+	print("ORDERS PASS")
+	quit()

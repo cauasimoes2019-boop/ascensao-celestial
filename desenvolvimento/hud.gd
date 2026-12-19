@@ -22,6 +22,8 @@ var fade=GradientTexture2D.new()
 
 func bind(owner):
 	game=owner
+	editor_field(order_field,"Nome da seita")
+	order_field.max_length=12
 	editor_field(alias_field,"Nome permanente")
 	alias_field.max_length=12
 	editor_field(chat_field,"Mensagem")
@@ -251,6 +253,7 @@ func battle():
 func _draw():
 	if not game: return
 	alias_field.hide()
+	order_field.hide()
 	chat_field.visible=game.scene=="plaza"
 	input_box.visible=game.scene=="online" and not game.online.active
 	code_box.visible=game.scene=="online" and game.online.active and game.online.name_tag!="" and not game.online.queue
@@ -393,6 +396,7 @@ func update_panel(l,v):
 	button(Rect2(l,v+527,440,70),"Voltar","back")
 
 var selected_sect=0
+var order_field=LineEdit.new()
 var alias_field=LineEdit.new()
 var chat_field=LineEdit.new()
 var input_box=LineEdit.new()

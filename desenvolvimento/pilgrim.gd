@@ -35,6 +35,10 @@ func run(p,op="",i=0,now=int(Time.get_unix_time_from_system())):
 		p.heat=50
 		p.slot=0
 		p.ritual=0
+	if not p.has("eggs"):
+		p.eggs=[]
+		p.mount=false
+		p.breed=0
 	path.data=p.life
 	var d=p.life
 	level=p.level/9
@@ -83,19 +87,21 @@ func run(p,op="",i=0,now=int(Time.get_unix_time_from_system())):
 	elif op=="meditate" and now>=p.cool:
 		p.cool=now+3
 		path.add_qi(ceili(4.5*path.speed()))
-		dao.experience(1)
+		dao.experience(2 if p.talent==5 else 1)
 	elif op=="gather" and now>=p.cool:
 		p.cool=now+8
-		d.herb+=2
+		d.herb+=2+int(p.talent==6 and randf()<.33)
 		d.ore+=1
 		d.collected+=2
 		dao.gather()
 		jade.gather()
+		if p.talent==1 and randf()<.15:jade.s.rare+=1
 	elif op=="train" and i<4 and now>=p.cool:
 		p.cool=now+2
 		dao.practice=i
 		dao.cycles=p.cycle[i]
 		dao.train()
+		if p.talent==9:d.exp=mini(45,d.exp+1)
 		p.cycle[i]=dao.cycles
 		d.forms+=1
 	elif op in ["daily","brew","elixir","buy","sell","donate","book","quest","insight","path0","path1","path2","style"]:path.activity(op)
@@ -113,12 +119,38 @@ func run(p,op="",i=0,now=int(Time.get_unix_time_from_system())):
 		journey.pick=i
 		journey.act(op)
 	elif (op in ["gift","mentor"] and i<6) or (op in ["catch","feed"] and i<12) or (op in ["jbrew","use"] and i<3) or (op=="equip" and i<60) or op in ["trade","mission","promote","pot","hot","cold","slot","black"]:
+		if op=="catch":p.mount=false
 		jade.pick=i
 		jade.heat=p.heat
+		if op=="jbrew" and p.talent==2:jade.heat=40+20*i
 		jade.slot=p.slot
+		var old_herbs=d.herb
 		jade.act("brew" if op=="jbrew" else op)
+		if op=="feed" and p.talent==4 and jade.s.pets.has(i) and d.herb<old_herbs:jade.s.pets[i][1]=mini(30,jade.s.pets[i][1]+1)
 		p.heat=jade.heat
 		p.slot=jade.slot
+	elif op=="breed" and i<12:
+		if not jade.s.pets.has(i) or jade.s.pets.size()<2 or jade.s.pets[i][1]<5 or d.herb<5 or p.breed>now or p.eggs.size()>=4:path.say("Duas feras, vínculo 5, cinco ervas e 10 min de intervalo")
+		else:
+			var parents=jade.s.pets.keys()
+			parents.erase(i)
+			var mate=parents.pick_random()
+			var child=(i+mate+1)%12
+			d.herb-=5
+			p.breed=now+600
+			p.eggs.append([child,now+300,mini(5,1+(jade.s.pets[i][0]+jade.s.pets[mate][0])/2),jade.s.pets[i][2] or jade.s.pets[mate][2]])
+	elif op=="hatch":
+		if p.eggs.is_empty() or p.eggs[0][1]>now:path.say("O ovo leva cinco minutos para chocar")
+		else:
+			var egg=p.eggs.pop_front()
+			if not jade.s.pets.has(egg[0]):jade.s.pets[egg[0]]=[egg[2],0,egg[3]]
+			else:jade.s.pets[egg[0]][0]=maxi(jade.s.pets[egg[0]][0],egg[2])
+			jade.s.pet=egg[0]
+			p.mount=false
+			path.say("Nasceu • "+jade.PET[egg[0]])
+	elif op=="mount":
+		if jade.s.pet>=0 and jade.s.pets[jade.s.pet][1]>=10:p.mount=not p.mount
+		else:path.say("Requer vínculo 10 com a fera ativa")
 	elif op=="look" and i<6:d.look[i]=(d.look[i]+1)%[2,3,6,6,4,3][i]
 	elif op!="" and now<p.cool:path.say("Aguarde %d s"%(p.cool-now))
 	p.level=level*9+d.stage
@@ -147,7 +179,7 @@ func battle(p,kind,index):
 	sim.strength=path.force()+p.forge+int(p.talent==0 and choice==0)*3
 	sim.art=dao.s.art
 	sim.art_level=dao.lv(sim.art)
-	sim.thunder=dao.has(1)
+	sim.thunder=dao.has(1) or p.talent==8
 	sim.affinity=sim.art in dao.s.elements
 	sim.style=path.data.style
 	sim.fighters[0].maxhp+=path.heal()+int(p.talent==3)*15

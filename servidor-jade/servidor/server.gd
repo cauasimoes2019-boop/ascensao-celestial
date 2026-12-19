@@ -9,12 +9,14 @@ var db=ConfigFile.new()
 var war=ConfigFile.new()
 var interval=0.0
 var uid=0
+var orders=preload("res://orders.gd").new()
 
 func _initialize():
 	if FileAccess.file_exists("user://heroes.cfg") and profiles.load("user://heroes.cfg")!=OK:
 		push_error("Arquivo de personagens ilegível. Inicialização cancelada.")
 		quit(1)
 		return
+	orders.load_from(profiles)
 	load_lot()
 	db.load("user://ranking.cfg")
 	war.load("user://guerra.cfg")
@@ -128,6 +130,25 @@ func handle(c,m):
 			tops.append([tag,best])
 		send(c,{"t":"ranks","tops":tops,"top":table()})
 	elif m.get("t")=="social":social(c,m)
+	elif m.get("t")=="order" and c.protocol==800 and not c.play and c.room=="":
+		if Time.get_ticks_msec()<c.get("next_order",0):return
+		c.next_order=Time.get_ticks_msec()+350
+		var label=m.get("name","")
+		var index=m.get("i",0.)
+		var op=m.get("op","")
+		if not label is String or not op is String or typeof(index)!=TYPE_FLOAT or not is_finite(index) or index<0 or index>=12:return
+		if op!="view":
+			var p=c.hero.duplicate(true)
+			var msg=orders.apply(c.key,p,op,label.to_upper(),int(index),int(Time.get_unix_time_from_system()))
+			if msg!="":send(c,{"t":"notice","msg":msg})
+			else:
+				var saved=profiles.encode_to_text()
+				orders.write(profiles)
+				if not persist(c,p):
+					profiles.clear()
+					profiles.parse(saved)
+					orders.load_from(profiles)
+		send(c,{"t":"order","data":orders.view(c.key)})
 	elif m.get("t")=="name" and c.protocol==800 and not c.play and c.room=="":
 		if Time.get_ticks_msec()<c.next_write:return
 		c.next_write=Time.get_ticks_msec()+500
@@ -152,7 +173,14 @@ func handle(c,m):
 			challenge(c,op,int(ix))
 			return
 		var p=c.hero.duplicate(true)
+		var count=p.life.collected
 		var notice=preload("res://pilgrim.gd").new().run(p,op,int(ix))
+		if p.life.collected>count and orders.member.has(c.key):
+			var house=orders.houses[orders.member[c.key]]
+			if house.active:
+				p.life.herb+=house.build[2]
+				p.coin+=house.lands.size()
+				p.ore+=house.build[3]/3
 		if persist(c,p) and notice!="":send(c,{"t":"notice","msg":notice})
 	elif m.get("t")=="action" and not c.play and c.room=="":
 		if Time.get_ticks_msec()>=c.next_write:
@@ -369,6 +397,11 @@ func act(c,m):
 	persist(c,p)
 
 var sync=0.
+func companion(p):
+	if not p.has("life") or p.life.jade.pet<0:return []
+	var k=p.life.jade.pet
+	var a=p.life.jade.pets[k]
+	return [k,a[1]/10,a[2],p.get("mount",false)]
 func plaza(dt):
 	for c in clients.values():
 		if not c.inside or c.play or c.protocol!=800:continue
@@ -377,8 +410,11 @@ func plaza(dt):
 		c.velocity=c.get("velocity",0.)-dt*12.
 		c.alt=maxf(0.,c.get("alt",0.)+c.velocity*dt)
 		if c.alt==0:c.velocity=0.
+		if c.get("fly",false):
+			c.alt=1.7
+			c.velocity=0.
 		if not c.hero.rest and Time.get_ticks_msec()<c.get("until",0):
-			var delta=c.walk*minf(.1,dt)*(9. if c.dash>0 else 3.)
+			var delta=c.walk*minf(.1,dt)*(9. if c.dash>0 else (5. if c.get("fly",false) else (4. if c.hero.get("mount",false) else 3.)))
 			c.x=clampf(c.x+delta.x,0.,11.)
 			c.y=clampf(c.y+delta.y,0.,7.)
 	sync+=dt
@@ -388,7 +424,7 @@ func plaza(dt):
 	var rows=[]
 	for c in clients.values():
 		if not c.get("inside",false) or c.play:continue
-		rows.append([c.id,display(c.key),c.x,c.y,c.hero.level,c.hero.sect,c.team,c.score,c.hero.weapon,c.hero.offer,c.zone,c.wild,c.hero.karma,c.hero.get("life",{}).get("look",[]),c.get("alt",0.),c.get("dash",0.)])
+		rows.append([c.id,display(c.key),c.x,c.y,c.hero.level,c.hero.sect,c.team,c.score,c.hero.weapon,c.hero.offer,c.zone,c.wild,c.hero.karma,c.hero.get("life",{}).get("look",[]),c.get("alt",0.),c.get("dash",0.),c.get("fly",false),companion(c.hero)])
 	for c in clients.values():
 		if c.get("inside",false) and not c.play:send(c,{"t":"plaza","list":rows,"id":c.id,"bid":lot(),"left":seconds_left()})
 func social(c,m):
@@ -420,13 +456,19 @@ func social(c,m):
 			pair(c,target)
 		"travel":
 			c.wild=false
-			c.zone=(c.zone+1)%6
+			c.zone=(c.zone+1)%(10 if c.protocol==800 else 6)
 			c.x=5
 			c.y=4
 		"leave":
 			c.wild=false
 			c.inside=false
 			c.team=0
+		"fly":
+			if c.protocol!=800 or c.hero.rest:return
+			if c.hero.level<9:
+				send(c,{"t":"notice","msg":"Voo de espada • alcance o Fluxo de Qi"})
+				return
+			c.fly=not c.get("fly",false)
 		"move":
 			if c.protocol!=800 or c.hero.rest:return
 			if typeof(m.get("x"))!=TYPE_FLOAT or typeof(m.get("y"))!=TYPE_FLOAT:return
