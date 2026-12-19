@@ -2,9 +2,7 @@
 
 RPG de artes marciais e cultivação em 3D para Android. Alfa de testes em português, com nove desafios solo, cinco reinos e duelos entre dois celulares na mesma rede Wi-Fi.
 
-**[Baixar o APK para Android ARM64](https://raw.githubusercontent.com/cauasimoes2019-boop/ascensao-celestial/main/Ascensao-Celestial-0.2.apk)** · 27,8 MB
-
-Baixe no navegador, abra o APK em Downloads e confirme no instalador do Android. Se já usa a versão 0.1 deste projeto, instale por cima para preservar o progresso local. Não é preciso baixar o código do repositório.
+**APK para Android ARM64 (27,8 MB): publicação pendente.** O canal de atualizações já está disponível.
 
 ## Atualizações dentro do jogo
 
