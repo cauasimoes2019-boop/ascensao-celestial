@@ -22,6 +22,8 @@ var fade=GradientTexture2D.new()
 
 func bind(owner):
 	game=owner
+	editor_field(alias_field,"Nome permanente")
+	alias_field.max_length=12
 	editor_field(chat_field,"Mensagem")
 	chat_field.max_length=72
 	editor_field(input_box,"wss://servidor")
@@ -113,8 +115,10 @@ func backdrop():
 	diamond(p,18,GOLD)
 	diamond(p,10,GOLD,true)
 	line(p-Vector2(0,25),p+Vector2(0,25),GOLD,1)
-	txt("V A L E   D A S   L A N T E R N A S    •    0.7.0",l+54,v+74,18,GOLD)
-	if game.scene=="updates":
+	txt("V A L E   D A S   L A N T E R N A S    •    0.8.0   DEV",l+54,v+74,18,GOLD)
+	if game.scene=="title":game.gate.title(self,l,v)
+	elif game.scene=="life":game.gate.panel(self,l,v)
+	elif game.scene=="updates":
 		update_panel(l,v)
 	elif game.scene=="choose": home(l,v)
 	elif game.scene=="lan":
@@ -246,6 +250,7 @@ func battle():
 
 func _draw():
 	if not game: return
+	alias_field.hide()
 	chat_field.visible=game.scene=="plaza"
 	input_box.visible=game.scene=="online" and not game.online.active
 	code_box.visible=game.scene=="online" and game.online.active and game.online.name_tag!="" and not game.online.queue
@@ -257,7 +262,13 @@ func _draw():
 	elif game.scene=="jade":game.jade.panel(self)
 	elif game.scene in ["fight","result"]:
 		battle()
-		if game.scene=="fight" and game.sim.solo:
+		if game.scene=="fight" and game.online.pve:
+			var online=game.online
+			var book=online.hero.life.jade
+			for i in 5:
+				var label=("%.1f"%online.skills[i]) if online.skills[i]>0 else (game.dao.ELEMENT[int(book.skills[i])%6] if i<4 else "Suprema")
+				button(Rect2(w*.5-255+i*103,h-82,98,65),label,"cast"+str(i),i==4,18)
+		elif game.scene=="fight" and game.sim.solo:
 			var j=game.jade
 			for i in 5:
 				var id=j.s.skills[i] if i<4 else j.s.ult
@@ -289,7 +300,8 @@ func drag(index,p):
 	if orbit_touch==index:
 		var dx=clampf(p.x-orbit_x,-140,140)
 		orbit_x=p.x
-		if game.scene=="world":game.yaw-=dx*.008
+		if game.scene=="plaza":game.online.turn-=dx*.008
+		elif game.scene=="world":game.yaw-=dx*.008
 		else:game.preview_turn+=dx*.009
 	if joystick==index: game.stick=((p-origin)/64).limit_length()
 
@@ -316,7 +328,8 @@ func touch(index,p,down):
 			game.jade.act(id.substr(2))
 			return
 		if id.begins_with("cast"):
-			game.jade.cast(int(id.right(1)))
+			if game.online.pve:game.online.send({"t":"cast","i":int(id.right(1))})
+			else:game.jade.cast(int(id.right(1)))
 			return
 		if game.scene!="fight": game.audio.play("tap")
 		match id:
@@ -350,10 +363,10 @@ func touch(index,p,down):
 					if id=="padApagar": game.address=game.address.left(-1)
 					elif game.address.length()<15: game.address+=id.substr(3)
 		return
-	if game.scene in ["world","looks","arms","choose"] and p.x>w*.47 and orbit_touch==-1:
+	if (game.scene in ["world","looks","arms","choose"] or (game.scene=="plaza" and game.online.roam)) and p.x>w*.47 and orbit_touch==-1:
 		orbit_touch=index
 		orbit_x=p.x
-	if game.scene in ["fight","world"] and p.x<w*.46 and p.y>h*.42 and joystick==-1:
+	if (game.scene in ["fight","world"] or (game.scene=="plaza" and game.online.roam)) and p.x<w*.46 and p.y>h*.42 and joystick==-1:
 		joystick=index
 		origin=Vector2(172,h-153)
 		drag(index,p)
@@ -380,6 +393,7 @@ func update_panel(l,v):
 	button(Rect2(l,v+527,440,70),"Voltar","back")
 
 var selected_sect=0
+var alias_field=LineEdit.new()
 var chat_field=LineEdit.new()
 var input_box=LineEdit.new()
 var code_box=LineEdit.new()
@@ -391,6 +405,15 @@ func editor_field(field,placeholder):
 	field.max_length=160
 	field.hide()
 func navigate(id):
+	if id.begins_with("gate/"):
+		game.gate.act(game,id.substr(5))
+		return
+	if id=="alias":
+		if game.online.approval!="name/"+alias_field.text:
+			game.online.approval="name/"+alias_field.text
+			game.path.say("Nome permanente • toque novamente para confirmar")
+		else:game.online.send({"t":"name","name":alias_field.text})
+		return
 	if id=="backup_online":
 		game.online.safeguard()
 		return
@@ -409,6 +432,7 @@ func navigate(id):
 		if op=="ranks":
 			game.online.send({"t":"ranks"})
 			game.change("ranks")
+		elif op=="life":game.change("life")
 		elif op=="profile":game.change("profile")
 		elif op=="lobby":game.change("online")
 		elif op.begins_with("join"):game.online.send({"t":"action","action":"join","id":int(op.right(1))})
@@ -472,6 +496,7 @@ func home(x,y):
 	button(Rect2(w-253,24,195,56),"Atualizar" if alert else "Atualizações","updates",alert,21)
 	button(Rect2(w-399,24,134,56),"Ajustes","go/settings",false,21)
 	button(Rect2(w-575,24,164,56),"Aparência","go/looks",false,21)
+	button(Rect2(w-735,24,145,56),"Início","gate/title",false,21)
 	txt("Ascensão",x-3,y+147,62,CREAM,false,TITLE)
 	txt("Celestial",x-3,y+206,62,CREAM,false,TITLE)
 	gauge(x,y+260,491)
@@ -503,12 +528,17 @@ func panel(x,y):
 		for i in game.online.ranks.size():
 			var data=game.online.ranks[i]
 			txt(["Camada","Vitórias","Chefes","Forja","Pedras","Karma"][i],x,y+260+i*51,21,CREAM)
-			txt("Jade "+str(data[0])+"   •   "+str(int(data[1])+int(i==0)),x+240,y+260+i*51,21,GOLD)
+			txt(str(data[0])+"   •   "+str(int(data[1])+int(i==0)),x+240,y+260+i*51,21,GOLD)
 		row(x,y+610,"Voltar à arena","net/lobby")
 		return
 	if scene=="profile" and not game.online.hero.is_empty():
 		var a=game.online.hero
-		txt("Personagem online",x,y+139,37,GOLD)
+		txt(game.online.name_tag,x,y+139,37,GOLD)
+		if not a.has("alias"):
+			alias_field.position=Vector2(x+550,y+100)
+			alias_field.size=Vector2(318,64)
+			alias_field.show()
+			button(Rect2(x+884,y+100,168,64),"Definir nome","alias",false,19)
 		txt(game.dao.ROOT[int(a.root)]+"  •  "+p.REALMS[int(a.level)/9]+"  "+str(int(a.level)%9+1),x,y+191,21,JADE)
 		txt("%d Qi   /   %d pedras   /   %d minérios"%[a.qi,a.coin,a.ore],x,y+230,21)
 		pair(x,y+257,"Encerrar retiro" if a.rest else "Iniciar retiro","net/rest",Dojo.ARMS[int(a.weapon)],"net/weapon")
@@ -619,7 +649,7 @@ func panel(x,y):
 		"multi":
 			txt("Atributos iguais para os dois jogadores.",x,y+210,22,FAINT)
 			row(x,y+255,"Duelo na mesma rede Wi-Fi","lan",true)
-			row(x,y+343,"Online   •   Personagem separado","go/online")
+			row(x,y+343,"Voltar à tela inicial","gate/title")
 			txt("O modo online requer um servidor ativo.",x,y+467,21,GOLD)
 		"online": online_panel(x,y)
 		"looks":
@@ -759,7 +789,7 @@ func online_panel(x,y):
 		code_box.size=Vector2(248,63)
 		button(Rect2(x+260,y+335,242,63),"Sala privada","private",false,22)
 		button(Rect2(x,y+412,502,40),"Gerar chave de recuperação privada","backup_online",false,18)
-		pair(x,y+456,"Personagem","net/profile","Praça","social/enter",true)
+		pair(x,y+456,"Cultivar","net/life","Praça","social/enter",true)
 	txt(o.status,x,y+568,19,JADE)
 func explore():
 	var weather=game.journey.weather()

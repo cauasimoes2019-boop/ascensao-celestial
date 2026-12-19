@@ -132,3 +132,46 @@ func run(p,op="",i=0,now=int(Time.get_unix_time_from_system())):
 	audio=null
 	for part in [dao,path,jade,journey]:part.g=null
 	return path.toast
+
+var sim=preload("res://dojo.gd").new()
+var beast=false
+var opponent=""
+func battle(p,kind,index):
+	audio=self
+	for part in [path,dao,jade,journey]:part.g=self
+	opponent=kind
+	beast=kind=="boss"
+	var wave=p.get("wave",1)
+	sim.start(choice,index if kind!="guardian" else wave%6,true,wave,level,0)
+	sim.beast=beast
+	sim.strength=path.force()+p.forge+int(p.talent==0 and choice==0)*3
+	sim.art=dao.s.art
+	sim.art_level=dao.lv(sim.art)
+	sim.thunder=dao.has(1)
+	sim.affinity=sim.art in dao.s.elements
+	sim.style=path.data.style
+	sim.fighters[0].maxhp+=path.heal()+int(p.talent==3)*15
+	if kind=="npc":jade.pending=index
+	if beast:
+		journey.pick=index
+		journey.pending=true
+	jade.prepare()
+	journey.prepare()
+	sim.countdown=1.5
+func finish_battle(p,won):
+	if won:
+		jade.reward()
+		journey.win()
+		p.wins+=1
+		p.coin+=12 if beast else 3+p.get("wave",1)
+		if beast:p.boss+=1
+		elif opponent=="guardian":p.wave=p.get("wave",1)%9+1
+		path.data.mastery[choice]+=2
+		if p.sect:path.data.merit+=5
+		p.ore=path.data.ore
+		p.karma=journey.s.karma
+		p.dao=journey.s.xp
+		p.life=path.data
+		p.life.coin=p.coin
+	audio=null
+	for part in [path,dao,jade,journey]:part.g=null

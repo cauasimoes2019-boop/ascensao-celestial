@@ -68,6 +68,8 @@ func pair(c,b):
 		a.room=""
 		if match_data.raid: send(a,{"t":"start","a":a.arm,"b":3,"seat":0,"raid":true})
 		else: send(a,{"t":"start","a":c.arm,"b":b.arm,"seat":i,"raid":false})
+func display(key):
+	return profiles.get_value(key,"hero",{}).get("alias","Jade "+key.left(5))
 func handle(c,m):
 	if not m is Dictionary: return
 	if c.key=="":
@@ -101,7 +103,7 @@ func handle(c,m):
 			c.ws.close(1011)
 			return
 		c.score=db.get_value(key,"elo",1000)
-		send(c,{"t":"hi","score":c.score,"name":"Jade "+key.left(5),"top":table(),"war":[war.get_value("score","1",0),war.get_value("score","2",0),war.get_value("score","3",0)]})
+		send(c,{"t":"hi","score":c.score,"name":display(key),"top":table(),"war":[war.get_value("score","1",0),war.get_value("score","2",0),war.get_value("score","3",0)]})
 	elif m.get("t")=="backup" and not c.play and c.room=="":
 		if Time.get_ticks_msec()<c.next_write:return
 		c.next_write=Time.get_ticks_msec()+2000
@@ -122,16 +124,33 @@ func handle(c,m):
 				var value=profiles.get_value(account,"hero",{}).get(field,0)
 				if value>best:
 					best=value
-					tag=account.left(5)
+					tag=display(account)
 			tops.append([tag,best])
 		send(c,{"t":"ranks","tops":tops,"top":table()})
 	elif m.get("t")=="social":social(c,m)
+	elif m.get("t")=="name" and c.protocol==800 and not c.play and c.room=="":
+		if Time.get_ticks_msec()<c.next_write:return
+		c.next_write=Time.get_ticks_msec()+500
+		var label=m.get("name","")
+		if c.hero.has("alias") or not label is String or label.length()<3 or label.length()>12 or not label.is_valid_ascii_identifier() or "_" in label:
+			send(c,{"t":"notice","msg":"Use de 3 a 12 letras e números, sem acentos. Comece por letra."})
+			return
+		for id in profiles.get_sections():
+			if display(id).to_lower()==label.to_lower():
+				send(c,{"t":"notice","msg":"Nome já usado."})
+				return
+		var p=c.hero.duplicate(true)
+		p.alias=label
+		persist(c,p)
 	elif m.get("t")=="life" and c.protocol==800 and not c.play and c.room=="":
 		if Time.get_ticks_msec()<c.next_write:return
 		var ix=m.get("i",0.)
 		var op=m.get("op","")
 		if typeof(ix)!=TYPE_FLOAT or not is_finite(ix) or ix<0 or ix>59 or floor(ix)!=ix or not op is String:return
 		c.next_write=Time.get_ticks_msec()+200
+		if op in ["guardian","npc","boss"]:
+			challenge(c,op,int(ix))
+			return
 		var p=c.hero.duplicate(true)
 		var notice=preload("res://pilgrim.gd").new().run(p,op,int(ix))
 		if persist(c,p) and notice!="":send(c,{"t":"notice","msg":notice})
@@ -160,6 +179,8 @@ func handle(c,m):
 			lobby.erase(c.room)
 			pair(b,c)
 		else: lobby[c.room]=c
+	elif m.get("t")=="cast" and c.has("duel"):
+		if m.get("i") in [0.,1.,2.,3.,4.]:c.duel.jade.cast(int(m.i))
 	elif m.get("t")=="move" and c.play:
 		for k in ["x","y","b"]:
 			if typeof(m.get(k))!=TYPE_FLOAT or not is_finite(m[k]): return
@@ -207,6 +228,9 @@ func _process(dt):
 		for game in games.duplicate(): advance(game)
 	return false
 func advance(game):
+	if game.has("pve"):
+		adventure(game)
+		return
 	if game.has("members"):
 		team_step(game)
 		return
@@ -346,6 +370,17 @@ func act(c,m):
 
 var sync=0.
 func plaza(dt):
+	for c in clients.values():
+		if not c.inside or c.play or c.protocol!=800:continue
+		c.dash=maxf(0,c.get("dash",0.)-dt)
+		c.cooldown=maxf(0,c.get("cooldown",0.)-dt)
+		c.velocity=c.get("velocity",0.)-dt*12.
+		c.alt=maxf(0.,c.get("alt",0.)+c.velocity*dt)
+		if c.alt==0:c.velocity=0.
+		if not c.hero.rest and Time.get_ticks_msec()<c.get("until",0):
+			var delta=c.walk*minf(.1,dt)*(9. if c.dash>0 else 3.)
+			c.x=clampf(c.x+delta.x,0.,11.)
+			c.y=clampf(c.y+delta.y,0.,7.)
 	sync+=dt
 	if sync<.2:return
 	sync=0.
@@ -353,13 +388,14 @@ func plaza(dt):
 	var rows=[]
 	for c in clients.values():
 		if not c.get("inside",false) or c.play:continue
-		rows.append([c.id,c.key.left(5),c.x,c.y,c.hero.level,c.hero.sect,c.team,c.score,c.hero.weapon,c.hero.offer,c.zone,c.wild,c.hero.karma])
+		rows.append([c.id,display(c.key),c.x,c.y,c.hero.level,c.hero.sect,c.team,c.score,c.hero.weapon,c.hero.offer,c.zone,c.wild,c.hero.karma,c.hero.get("life",{}).get("look",[]),c.get("alt",0.),c.get("dash",0.)])
 	for c in clients.values():
 		if c.get("inside",false) and not c.play:send(c,{"t":"plaza","list":rows,"id":c.id,"bid":lot(),"left":seconds_left()})
 func social(c,m):
 	if c.play or c.room!="":return
 	var op=m.get("op","")
 	if op=="enter":
+		c.until=0
 		c.inside=true
 		return
 	if not c.inside:return
@@ -391,8 +427,19 @@ func social(c,m):
 			c.wild=false
 			c.inside=false
 			c.team=0
+		"move":
+			if c.protocol!=800 or c.hero.rest:return
+			if typeof(m.get("x"))!=TYPE_FLOAT or typeof(m.get("y"))!=TYPE_FLOAT:return
+			var vec=Vector2(m.x,m.y)
+			if not vec.is_finite() or vec.length()>1.01:return
+			c.walk=vec.limit_length()
+			c.until=Time.get_ticks_msec()+320
+			if m.get("jump")==true and c.get("alt",0.)==0:c.velocity=5.
+			if m.get("roll")==true and c.get("cooldown",0.)==0:
+				c.dash=.35
+				c.cooldown=1.8
 		"walk":
-			if Time.get_ticks_msec()<c.next_step:return
+			if c.hero.rest or Time.get_ticks_msec()<c.next_step:return
 			c.next_step=Time.get_ticks_msec()+140
 			match m.get("dir",""):
 				"up":c.y=maxi(0,c.y-1)
@@ -436,7 +483,7 @@ func social(c,m):
 					"Privado":
 						if target==null or peer.id not in [target.id,c.id]:continue
 					_:continue
-				send(peer,{"t":"chat","line":"["+mode+"] "+c.key.left(5)+" • "+msg.strip_escapes()})
+				send(peer,{"t":"chat","line":"["+mode+"] "+display(c.key)+" • "+msg.strip_escapes()})
 
 func market(c,target,op,m):
 	var p=c.hero.duplicate(true)
@@ -585,3 +632,54 @@ func settle():
 	high=""
 	price=0
 	deadline=0
+
+func challenge(c,kind,i):
+	if c.hero.rest or c.inside or i>5:return
+	if kind=="boss" and c.hero.level/9<i:
+		send(c,{"t":"notice","msg":"Avance de reino para entrar."})
+		return
+	if kind=="npc" and i==5 and c.hero.life.jade.cup>Time.get_unix_time_from_system():
+		send(c,{"t":"notice","msg":"Aguarde o próximo torneio."})
+		return
+	var p=c.hero.duplicate(true)
+	var model=preload("res://pilgrim.gd").new()
+	model.run(p)
+	model.battle(p,kind,i)
+	if not persist(c,p.duplicate(true)):
+		model.finish_battle(p,false)
+		return
+	c.play=true
+	c.duel=model
+	c.mask=0
+	c.motion=Vector2.ZERO
+	games.append({"pve":true,"player":c,"tick":0})
+	send(c,{"t":"start","a":p.weapon,"b":model.sim.fighters[1].kind,"seat":0,"raid":model.beast,"pve":true})
+
+func adventure(game):
+	var c=game.player
+	var model=c.duel
+	var s=model.sim
+	var online=c.ws.get_ready_state()==WebSocketPeer.STATE_OPEN
+	if not online:s.ended=1
+	else:
+		s.intent[0]=c.motion if c.silence<.35 else Vector2.ZERO
+		s.pressed[0]=c.mask
+		c.mask=(c.mask&9) if c.silence<.16 else 0
+		model.jade.tick(1./60)
+		s.step(1./60)
+		if s.clock>=180:s.ended=2
+	game.tick+=1
+	if game.tick%3!=0 and s.ended<0:return
+	var frames=[]
+	for f in s.fighters:
+		var v=f.duplicate()
+		for key in ["dir","drift","p"]:v[key]=[v[key].x,v[key].y]
+		frames.append(v)
+	if s.ended>=0:
+		var p=c.hero.duplicate(true)
+		model.finish_battle(p,s.ended==0)
+		if s.ended==0:persist(c,p)
+		c.play=false
+		c.erase("duel")
+		games.erase(game)
+	if online:send(c,{"t":"state","f":frames,"wait":s.countdown,"end":s.ended,"score":c.score,"skills":model.jade.cd})

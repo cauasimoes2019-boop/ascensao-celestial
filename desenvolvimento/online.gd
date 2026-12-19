@@ -1,7 +1,9 @@
 extends Node
-const VERSION=700
+const VERSION=800
 const PUBLIC_URL="wss://servidor-jade-production.up.railway.app"
 var hero={}
+var pve=false
+var skills=[0,0,0,0,0]
 var price=0
 var left=0
 var wild=false
@@ -86,6 +88,8 @@ func connect_server(url,restore=""):
 func stop():
 	if active: ws.close()
 	active=false
+	pve=false
+	roam=false
 	approval=""
 	pending_backup=""
 	wild=false
@@ -162,7 +166,14 @@ func _process(dt):
 				if muted:continue
 				messages.append(m.line)
 				if messages.size()>4:messages.pop_front()
-			"hero":hero=m.data
+			"notice":g.path.say(m.msg)
+			"hero":
+				hero=m.data
+				if hero.has("alias"):name_tag=hero.alias
+				if hero.has("life"):
+					var a=hero.life.look
+					g.hero.customize(int(a[0]),int(a[1]),int(a[2]),int(a[3]),int(a[4]),int(a[5]))
+					g.hero.equip(int(hero.weapon))
 			"hi":
 				name_tag=m.name
 				score=int(m.score)
@@ -170,7 +181,12 @@ func _process(dt):
 				war=m.war
 				status="Conectado"
 				remember()
+				if g.gate.destination=="plaza":social("enter",g.hud.chat_field)
+				elif g.gate.destination=="life":g.change("life")
+				g.gate.destination=""
 			"start":
+				pve=m.get("pve",false)
+				skills.fill(0)
 				g.seat=int(m.seat)
 				g.sim.start(int(m.a),int(m.b),false,1,0,0)
 				g.sim.beast=m.raid
@@ -180,6 +196,7 @@ func _process(dt):
 				queue=false
 			"state":
 				if g.scene!="fight": continue
+				skills=m.get("skills",skills)
 				g.sim.countdown=m.wait
 				team=m.get("team",[])
 				waiting=m.get("waiting",false)
@@ -205,6 +222,19 @@ var selected=0
 var channel=0
 const CHANNELS=["Global","Região","Seita","Grupo","Privado"]
 func social(op,field):
+	if op=="roam":
+		roam=not roam
+		g.stick=Vector2.ZERO
+		g.hud.clear_inputs()
+		motion()
+		return
+	if op in ["jump","roll"]:
+		motion(op=="jump",op=="roll")
+		return
+	if op=="cultivate":
+		social("leave",field)
+		g.change("life")
+		return
 	if op=="mute":
 		muted=not muted
 		messages.clear()
@@ -223,11 +253,16 @@ func social(op,field):
 		return
 	if op=="enter":
 		g.change("plaza")
+		roam=g.gate.destination=="plaza"
 		zone=0
 	if op=="leave":g.change("online")
 	send({"t":"social","op":"walk" if op in ["up","down","left","right"] else op,"dir":op,"channel":CHANNELS[channel],"text":field.text if op=="chat" else "","to":selected,"offer":offer_id,"price":price})
 	if op=="chat":field.clear()
 func plaza(h,field):
+	if roam:
+		field.hide()
+		roam_panel(h)
+		return
 	var x=h.w*.5-560
 	var y=h.h*.5-327
 	h.box(Rect2(x+576,y,560,657),Color("0b2330f9"),h.GOLD)
@@ -235,7 +270,7 @@ func plaza(h,field):
 	h.button(Rect2(x+412,y+9,150,54),"Ver 3D" if overview else "Mapa","social/view",false,20)
 	h.box(Rect2(x,y+445,576,212),Color("0b2330ed"))
 	h.button(Rect2(x+14,y+9,386,54),("Praça" if not zone else g.path.MAPS[zone])+"   ›","social/travel",false,20)
-	h.button(Rect2(x+943,y+12,155,56),"Voltar","social/leave",false,20)
+	h.button(Rect2(x+956,y+12,155,56),"Voltar","social/leave",false,20)
 	for i in (96 if overview else 0):
 		h.box(Rect2(x+18+(i%12)*46,y+88+(i/12)*44,44,42),Color("163936" if i%12<6 else "253a52"))
 	offer_id=""
@@ -257,7 +292,8 @@ func plaza(h,field):
 	for i in 4:h.button(Rect2(x+20+i*135,y+504,124,58),["←","↑","↓","→"][i],"social/"+["left","up","down","right"][i])
 	h.button(Rect2(x+20,y+577,255,54),"Entrar / sair do grupo","social/group",false,19)
 	h.button(Rect2(x+285,y+577,270,54),"Alternar amizade","social/friend",false,19)
-	h.button(Rect2(x+599,y+12,285,56),"Conversas" if shop else "Mercado de minério","social/shop",false,19)
+	h.button(Rect2(x+592,y+12,227,56),"Conversas" if shop else "Mercado","social/shop",false,19)
+	h.button(Rect2(x+828,y+12,119,56),"Explorar","social/roam",true,18)
 	field.visible=not shop
 	if shop:
 		h.txt("Pedras %d   /   Minérios %d"%[hero.coin,hero.ore],x+600,y+124,23,h.GOLD)
@@ -282,7 +318,28 @@ func plaza(h,field):
 	h.button(Rect2(x+840,y+577,252,54),"Enviar","social/chat",true,20)
 
 var avatars={}
+var roam=false
+var turn=0.
+var step_timer=0.
+var moving=false
 var overview=false
+func motion(jump=false,roll=false):
+	var v=g.stick.rotated(-turn)
+	send({"t":"social","op":"move","x":v.x,"y":v.y,"jump":jump,"roll":roll})
+	moving=v.length()>.01
+	step_timer=.11
+func roam_panel(h):
+	h.button(Rect2(36,28,285,62),("Praça" if not zone else g.path.MAPS[zone])+"   ›","social/travel",false,20)
+	h.button(Rect2(h.w-260,28,226,62),"Praça e chat","social/roam",false,21)
+	h.button(Rect2(h.w-500,28,222,62),"Cultivar","social/cultivate",true,21)
+	h.draw_circle(Vector2(172,h.h-153),83,Color("0b2330bb"))
+	h.draw_arc(Vector2(172,h.h-153),82,0,TAU,64,h.GOLD,2.)
+	h.draw_circle(Vector2(172,h.h-153)+g.stick*64,30,h.JADE)
+	h.button(Rect2(h.w-224,h.h-122,180,80),"Pular","social/jump",true,23)
+	h.button(Rect2(h.w-422,h.h-122,180,80),"Esquivar","social/roll",false,23)
+	h.button(Rect2(h.w-224,h.h-218,180,80),"Colher","gate/gather",false,23)
+	h.txt("%d ervas   •   %d minérios"%[hero.life.herb,hero.ore],h.w*.5,h.h-50,21,h.CREAM,true)
+
 var shop=false
 var offer_id=""
 func clear_world():
@@ -293,17 +350,23 @@ func world(dt):
 	g.camera.position=Vector3(3.2,9.5,11)
 	g.camera.fov=43
 	g.camera.look_at(Vector3(3.2,0,0))
+	if roam:
+		step_timer-=dt
+		if step_timer<=0 and (g.stick.length()>.01 or moving):motion()
 	var seen={}
 	for row in people:
 		if row.size()>10 and row[10]!=zone:continue
 		var id=int(row[0])
 		if seen.size()>=12 and id!=local_id:continue
 		seen[id]=true
-		var pos=Vector3((row[2]-5.5)*.78,0,(row[3]-3.5)*.82)
+		var pos=Vector3((row[2]-5.5)*.78,row[14] if row.size()>14 else 0.,(row[3]-3.5)*.82)
 		if not avatars.has(id):
 			var actor=preload("res://warrior.gd").new()
 			actor.make(g,false)
 			actor.customize(id%2,id%3,id%4,int(row[5]),id%4,0)
+			if row.size()>13 and row[13].size()==6:
+				var look=row[13]
+				actor.customize(int(look[0]),int(look[1]),int(look[2]),int(look[3]),int(look[4]),int(look[5]))
 			actor.equip(int(row[8]))
 			actor.position=pos
 			actor.scale=Vector3.ONE*.62
@@ -312,7 +375,11 @@ func world(dt):
 		var delta=pos-a.position
 		if delta.length()>.02:a.rotation.y=atan2(delta.x,delta.z)
 		a.position=a.position.move_toward(pos,dt*4.5)
-		a.pose(g.time,1. if delta.length()>.03 else 0.,0,0,0)
+		a.pose(g.time,1. if delta.length()>.03 else 0.,0,row[15] if row.size()>15 else 0.,0)
+		if roam and id==local_id:
+			g.camera.position=a.position+Vector3(0,2.6,4.4).rotated(Vector3.UP,turn)
+			g.camera.look_at(a.position+Vector3.UP*.8)
+			g.camera.fov=55
 	for id in avatars.keys():
 		if not seen.has(id):
 			avatars[id].queue_free()

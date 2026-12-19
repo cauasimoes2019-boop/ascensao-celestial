@@ -24,8 +24,11 @@ var hero=Warrior.new()
 var rival=Warrior.new()
 var journey=preload("res://jornada.gd").new()
 var jade=preload("res://jade.gd").new()
+var gate=preload("res://gate.gd").new()
+var legacy=false
 func _ready():
-	print("Jade 700 - cena de cultivo ativa")
+	legacy=OS.has_feature("editor") and OS.get_cmdline_user_args().size()>0 and OS.get_cmdline_user_args()[0]!="eight"
+	print("Jade 800 DEV - cena de cultivo ativa")
 	var setpiece=Valley.new()
 	add_child(terrace)
 	setpiece.courtyard(terrace)
@@ -60,7 +63,8 @@ func _ready():
 	journey.bind(self)
 	dress()
 	apply_settings()
-	if path.data.retreat>0: change("retreat")
+	if legacy and path.data.retreat>0: change("retreat")
+	if not OS.has_feature("editor"):gate.refresh(online.PUBLIC_URL)
 	Updates.confirm_start.call_deferred()
 	if OS.has_feature("editor") and OS.get_cmdline_user_args().size()>0: test_mode()
 
@@ -155,7 +159,9 @@ func menu():
 	online.stop()
 	rival.scale=Vector3.ONE
 	hero.scale=Vector3.ONE
-	change("choose")
+	change("choose" if legacy else "title")
+	gate.destination=""
+	dress()
 	if multiplayer.multiplayer_peer is ENetMultiplayerPeer:
 		multiplayer.multiplayer_peer.close()
 		multiplayer.multiplayer_peer=OfflineMultiplayerPeer.new()
@@ -256,6 +262,7 @@ func place():
 		camera.look_at(mid+Vector3.UP*.76)
 
 func _process(dt):
+	gate.poll()
 	time+=dt
 	age+=dt
 	hud.queue_redraw()
@@ -464,6 +471,9 @@ func _notification(what):
 	if what==NOTIFICATION_APPLICATION_PAUSED: save_progress()
 	if what==NOTIFICATION_WM_GO_BACK_REQUEST:
 		if scene=="choose":
+			legacy=false
+			menu()
+		elif scene=="title":
 			save_progress()
 			get_tree().quit()
 		elif scene in ["forms","breath","rite","ascended","stats","arts","roots","books","bag","log","training","threshold","practice"]: path.go("sanctuary")

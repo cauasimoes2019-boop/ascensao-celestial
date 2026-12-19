@@ -1,0 +1,156 @@
+extends RefCounted
+const TALENT=["Coração da Espada","Olhos Celestiais","Alma da Alquimia","Corpo de Ferro","Elo das Feras","Memória Ancestral","Boa Fortuna","Espírito Sereno","Filho do Trovão","Compreensão"]
+const TABS=["Cultivo","Treino","Oficina","Jornada","Técnicas","Alquimia","Feras","Equipamento","Dao","Seita","Pessoas","Aparência","Linhagem","Biblioteca"]
+const COUNT=[1,4,1,6,12,3,12,10,13,1,6,6,1,60]
+var page=0
+var pick=0
+var destination=""
+var summary="Servidor Jade"
+var probe
+var start=0
+var sent=false
+func refresh(url):
+	probe=WebSocketPeer.new()
+	start=Time.get_ticks_msec()
+	sent=false
+	summary="Consultando servidor…"
+	if probe.connect_to_url(url)!=OK:
+		probe=null
+		summary="Servidor indisponível"
+func poll():
+	if not probe:return
+	probe.poll()
+	if probe.get_ready_state()==WebSocketPeer.STATE_OPEN:
+		if not sent:
+			probe.send_text('{"t":"status"}')
+			start=Time.get_ticks_msec()
+			sent=true
+		if probe.get_available_packet_count():
+			var m=JSON.parse_string(probe.get_packet().get_string_from_utf8())
+			if m is Dictionary and m.get("t")=="status":
+				summary="Jade   •   %d online   •   %d ms"%[m.count,Time.get_ticks_msec()-start]
+				probe.close()
+				probe=null
+				return
+	if probe.get_ready_state()==WebSocketPeer.STATE_CLOSED or Time.get_ticks_msec()-start>12000:
+		summary="Sem resposta   •   toque para tentar"
+		probe=null
+func title(h,x,y):
+	h.txt("Ascensão Celestial",x,y+160,52,h.CREAM,false,h.TITLE)
+	h.txt("A   E R A   D A S   G R A N D E S   S E I T A S",x+3,y+206,17,h.GOLD)
+	h.button(Rect2(x,y+258,502,84),"Entrar no mundo","gate/plaza",true,30)
+	h.pair(x,y+357,"Personagem","gate/life","Conta","gate/account")
+	h.pair(x,y+435,"Configurações","go/settings","Atualizações","updates",false)
+	h.button(Rect2(x,y+526,502,62),"Modo legado   •   Offline","gate/legacy",false,21)
+	h.txt(summary,x+251,y+645,20,h.JADE,true)
+	h.zones.append([Rect2(x,y+599,502,70),"gate/status"])
+	if Updates.state in ["available","restart","native"]:h.txt("Atualização disponível",x+251,y+693,20,h.GOLD,true)
+func act(g,op):
+	var o=g.online
+	match op:
+		"status":refresh(o.PUBLIC_URL)
+		"legacy":
+			g.legacy=true
+			g.menu()
+			if g.path.data.retreat:g.change("retreat")
+		"title":
+			g.legacy=false
+			g.menu()
+		"plaza","life","account":
+			g.legacy=false
+			g.change("online")
+			destination=op
+			if op!="account":o.connect_server(o.PUBLIC_URL)
+		"prev","next":
+			page=posmod(page+(1 if op=="next" else -1),TABS.size())
+			pick=0
+		"less","more":pick=posmod(pick+(1 if op=="more" else -1),COUNT[page])
+		_:
+			var mark=op.begins_with("seal")
+			o.send({"t":"life","op":"advance" if mark else ("legacy" if op=="inherit" else op),"i":int(op.right(1)) if mark else pick})
+func panel(h,x,y):
+	var g=h.game
+	var a=g.online.hero
+	if not a.has("life"):return
+	var d=a.life
+	var s=d.soul
+	var j=d.jade
+	var r=d.journey
+	h.txt(g.path.REALMS[int(a.level)/9]+"   •   "+str(int(a.level)%9+1),x,y+133,34,h.GOLD)
+	h.txt("Qi %d / %d    •    %d pedras    •    %d minérios"%[a.qi,a.cap,a.coin,a.ore],x,y+180,20,h.CREAM)
+	h.button(Rect2(x,y+207,70,58),"‹","gate/prev")
+	h.txt(TABS[page],x+251,y+246,26,h.JADE,true)
+	h.button(Rect2(x+432,y+207,70,58),"›","gate/next")
+	var label=""
+	var hint=""
+	var actions=[]
+	match page:
+		0:
+			label="Raiz "+g.dao.ROOT[int(a.root)]+"   •   "+g.dao.BODY[int(s.body)]
+			hint=TALENT[int(a.talent)]+"   •   "+("Em retiro" if a.rest else "Cultivo passivo")
+			actions=["Meditar","meditate","Sair do retiro" if a.rest else "Retiro","rest","Colher","gather","Jardim diário","daily","Avançar","advance","Atualizar Qi","sync"]
+			if int(a.level)%9==8 and a.level<89 and a.qi>=a.cap and not a.rest:
+				hint="Selo %d  •  %d/3  •  Canais %d/%d"%[a.get("mark",0)+1,a.ritual,d.paths[0]+d.paths[1]+d.paths[2],a.need]
+				actions=["Selo 1","seal0","Selo 2","seal1","Selo 3","seal2","Atualizar Qi","sync"]
+		1:
+			label=g.dao.TRAIT[pick]+"   •   %d / 18"%s.stats[pick]
+			hint="Ciclo %d/3    •    Canais %d / %d"%[a.cycle[pick],d.paths[0]+d.paths[1]+d.paths[2],a.need]
+			actions=["Treinar","train","Compreensão","insight","Fluxo","path0","Vitalidade","path1","Força","path2","Manual","book"]
+		2:
+			label="%d ervas   •   %d elixires"%[d.herb,d.pills]
+			hint="Talismã +%d   •   Método %d"%[d.gear,d.method]
+			actions=["Preparar","brew","Beber","elixir","Comprar ervas","buy","Vender erva","sell","Colher","gather","Jardim diário","daily"]
+		3:
+			label=g.path.MAPS[pick]
+			hint=g.path.TASKS[int(d.quest)] if d.quest<9 else "Jornada concluída"
+			actions=["Viajar","travel","Receber prêmio","quest","Colher","gather","Ajudar","help","Guardião","guardian","Masmorra","boss"]
+			hint=g.journey.BOSSES[pick] if d.quest>=9 else hint
+		4:
+			label=g.dao.TECH[pick]
+			hint=g.dao.EFFECT[pick]
+			actions=["Aprender / usar","art"]
+		5:
+			label=["Qi","Vigor","Purificação"][pick]+"   ×%d"%j.doses[pick]
+			hint="Calor %d   •   Toxinas %d   •   Ervas %d"%[a.heat,j.tox,d.herb]
+			actions=["Aquecer","hot","Esfriar","cold","Preparar","jbrew","Usar","use","Caldeirão","pot","Colher","gather"]
+		6:
+			label=g.jade.PET[pick]
+			hint=g.path.MAPS[pick/2]+"   •   %d ervas"%d.herb
+			actions=["Capturar / usar","catch","Alimentar","feed"]
+		7:
+			label=g.journey.PARTS[pick]
+			var item=r.gear[pick]
+			hint="Vazio" if item==null else g.jade.CLASS[int(item[0])]+" +%d"%item[2]
+			actions=["Forjar","forge","Refinar","up"]
+		8:
+			label=g.journey.DAO[pick]+"   •   %d XP"%a.dao[pick]
+			hint="Karma %d   •   Foco em "%a.karma+g.journey.DAO[int(r.focus)]
+			actions=["Focar","focus","Ajudar","help"]
+		9:
+			label=g.path.SECTS[int(a.sect)]
+			hint="Mérito %d   •   Missões %d"%[d.merit,j.missions]
+			actions=["Doar","donate","Missão","mission","Promover","promote","Trocar","trade","Herança","inherit"]
+		10:
+			label=g.jade.PEOPLE[pick]
+			hint="Vínculo %d   •   %d ervas"%[j.bond[pick],d.herb]
+			actions=["Presentear","gift","Pedir mentoria","mentor","Desafiar","npc"]
+		11:
+			label=["Rosto","Cabelo","Cor","Traje","Pele","Corpo"][pick]
+			hint="Variação %d"%(d.look[pick]+1)
+			actions=["Alterar","look"]
+		12:
+			label=g.dao.BODY[int(s.body)]
+			hint="Frutos %d   •   Refino %d"%[s.fruit,s.refine]
+			actions=["Linhagem","blood","Purificar","purify","Reconstruir","rebuild"]
+		13:
+			label=g.jade.title(pick)
+			hint="Espaço %d de 4"%(a.slot+1)
+			actions=["Equipar","equip","Mudar espaço","slot"]
+	if COUNT[page]>1:
+		h.button(Rect2(x,y+275,58,54),"−","gate/less")
+		h.button(Rect2(x+444,y+275,58,54),"+","gate/more")
+	h.txt(label,x+251,y+311,20,h.CREAM,true)
+	h.txt(hint,x+251,y+365,19,h.GOLD,true)
+	for k in actions.size()/2:
+		h.button(Rect2(x+(k%2)*257,y+389+(k/2)*74,245,63),actions[k*2],"gate/"+actions[k*2+1],k==0,20)
+	h.pair(x,y+619,"Perfil e seita","net/profile","Voltar","net/lobby")

@@ -1,5 +1,8 @@
 extends Node
 func run(g,mode):
+	if mode=="eight":
+		eight(g)
+		return
 	if mode=="plaza":
 		check_plaza(g)
 		return
@@ -463,6 +466,7 @@ func check_plaza(g):
 		assert(g.land.visible==(g.online.zone!=0))
 	await tap(g,"social/leave")
 	assert(g.online.avatars.is_empty() and g.hero.visible)
+	await tap(g,"net/life")
 	await tap(g,"net/profile")
 	await tap(g,"net/ranks")
 	while g.online.ranks.size()!=6:await get_tree().process_frame
@@ -471,4 +475,43 @@ func check_plaza(g):
 	await get_tree().process_frame
 	await get_tree().process_frame
 	print("PLAZA PASS")
+	get_tree().quit()
+func eight(g):
+	await get_tree().create_timer(.4).timeout
+	assert(g.scene=="title")
+	get_viewport().get_texture().get_image().save_png("../title8.png")
+	await tap(g,"gate/legacy")
+	assert(g.scene=="choose")
+	await tap(g,"gate/title")
+	assert(g.scene=="title")
+	var original=g.path.data.duplicate(true)
+	await tap(g,"gate/account")
+	g.hud.input_box.text="ws://127.0.0.1:8855"
+	await tap(g,"connect")
+	for k in 120:
+		if g.online.hero.has("life") and g.online.name_tag!="":break
+		await get_tree().process_frame
+	await tap(g,"net/life")
+	await tap(g,"gate/daily")
+	for k in 60:
+		if g.online.hero.ore:break
+		await get_tree().process_frame
+	assert(g.online.hero.ore==1)
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png("../life8.png")
+	for k in 14:
+		await tap(g,"gate/next")
+		if g.gate.COUNT[g.gate.page]>1:await tap(g,"gate/more")
+	await tap(g,"net/lobby")
+	await tap(g,"social/enter")
+	await tap(g,"social/roam")
+	await tap(g,"social/jump")
+	await tap(g,"social/roll")
+	await tap(g,"social/roam")
+	await tap(g,"social/leave")
+	await tap(g,"back")
+	assert(g.scene=="title" and g.path.data==original)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	print("EIGHT PASS")
 	get_tree().quit()

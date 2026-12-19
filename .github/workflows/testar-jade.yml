@@ -1,8 +1,8 @@
 name: Testar servidor Jade
 on:
   push:
-    branches: ['dev/0.7.0']
-    paths: ['servidor-jade/**', 'desenvolvimento/tests/persistence.py', '.github/workflows/testar-jade.yml']
+    branches: ['dev/0.8.0']
+    paths: ['servidor-jade/**', 'desenvolvimento/tests/**', '.github/workflows/testar-jade.yml']
 permissions:
   contents: read
 jobs:
@@ -16,7 +16,7 @@ jobs:
       - run: docker build -t jade-smoke servidor-jade
       - name: Verificar inicialização, volume e rede
         run: |
-          set -eu
+          set -euo pipefail
           docker run -d --name jade -e PORT=8855 -e RAILWAY_VOLUME_MOUNT_PATH=/data -v dados:/data -p 127.0.0.1:8855:8855 jade-smoke
           sleep 4
           docker logs jade
@@ -26,3 +26,12 @@ jobs:
           python -m pip install websockets==16.0
           cd servidor-jade
           PATH="/tmp:$PATH" python ../desenvolvimento/tests/persistence.py
+          export PATH="/tmp:$PATH"
+          for suite in migrate8 duel8 auction; do
+            python ../desenvolvimento/tests/$suite.py 2>&1 | tee /tmp/$suite.log
+            ! grep -q 'SCRIPT ERROR' /tmp/$suite.log || exit 1
+          done
+          cp ../desenvolvimento/tests/life.gd .
+          timeout 20 godot --headless -s life.gd 2>&1 | tee /tmp/life.log
+          grep 'LIFE PASS' /tmp/life.log
+          ! grep -q 'SCRIPT ERROR' /tmp/life.log
