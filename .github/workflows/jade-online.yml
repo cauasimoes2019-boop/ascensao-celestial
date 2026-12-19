@@ -37,6 +37,14 @@ jobs:
               bid=(await recv(b,"plaza"))["id"]
               await send(a,t="social",op="chat",channel="Privado",to=bid,text="Teste de conexão")
               assert "Teste de conexão" in (await recv(b,"chat"))["line"]
+              await send(a,t="ranks")
+              assert len((await recv(a,'ranks'))['tops'])==6
+              await send(a,t="social",op="travel")
+              async with asyncio.timeout(8):
+                  while True:
+                      snap=await recv(a,'plaza')
+                      if any(r[0]==snap['id'] and r[10]==1 for r in snap['list']):break
+              print("Pódio e viagem confirmados")
               await a.close()
               await b.close()
               await asyncio.sleep(2)
