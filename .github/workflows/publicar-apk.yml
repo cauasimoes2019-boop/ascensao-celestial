@@ -1,26 +1,38 @@
-name: Publicar instalador 0.2.0
+name: Publicar instalador Jade
 on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['pacote-apk/parte-*']
+    paths: ['instalador-jade/**']
 permissions:
-  contents: read
+  contents: write
+concurrency: publicar-jade
 jobs:
   publicar:
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Reconstruir e conferir o APK
-        run: |
-          cat pacote-apk/parte-* > Ascensao-Celestial-0.2.apk
-          echo '895dedcc248242587ff545d34e360d1a466d26ac4676ace4dde51d69ff499adb  Ascensao-Celestial-0.2.apk' | sha256sum -c -
-      - name: Publicar APK na versão 0.2.0
+      - name: Conferir instalador e publicar
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create v0.2.0 Ascensao-Celestial-0.2.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Ascensão Celestial — Alfa 0.2.0" --notes "Alfa Android ARM64. Inclui canal de atualizações de conteúdo no jogo." --prerelease
+          set -euo pipefail
+          version=$(cat instalador-jade/versao.txt)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          apk=Ascensao-Celestial.apk
+          cat instalador-jade/parte-* > "$apk"
+          sha256sum -c instalador-jade/SHA256
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$tools/apksigner" verify --print-certs "$apk" > certificado
+          grep -F 'certificate SHA-256 digest: f77a88f7f8b543d8bf1201596574ad303dd2ca97c3eb3a1a44a6bb97a5927dac' certificado
+          "$tools/aapt" dump badging "$apk" > dados
+          grep -F "package: name='br.celestial.mirante.jade'" dados | grep -F "versionName='$version'"
+          if ! gh release view "v$version" >/dev/null 2>&1; then
+            gh release create "v$version" "$apk" --target "$GITHUB_SHA" --latest --title "Ascensão Celestial Jade $version" --notes "Alfa Android ARM64. Instalação separada da 0.2.0. Mantenha o aplicativo antigo para preservar seu progresso. Abra Atualizações no jogo para obter o conteúdo mais recente."
+          fi
+          gh release download "v$version" -p "$apk" -D verificacao
+          cmp "$apk" "verificacao/$apk"
+          curl -fsSL --retry 4 --retry-all-errors "https://github.com/$GITHUB_REPOSITORY/releases/latest/download/$apk" -o atual.apk
+          cmp "$apk" atual.apk
