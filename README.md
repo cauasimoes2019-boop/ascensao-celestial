@@ -1,4 +1,4 @@
-# Ascensão Celestial · O Despertar das Seitas
+# Ascensão Celestial · Mundo dos Cultivadores
 
 RPG de cultivação e artes marciais em português para Android ARM64. Alfa de testes com controle por toque.
 
@@ -6,9 +6,20 @@ RPG de cultivação e artes marciais em português para Android ARM64. Alfa de t
 
 Abra o arquivo **Ascensao-Celestial.apk** em Downloads e instale **Ascensão Celestial Jade**. Se usava a versão 0.2.0, mantenha o aplicativo antigo para preservar seu personagem. Jade é uma instalação separada e não importa o progresso da versão antiga.
 
-O instalador 0.5.1 já inclui as raízes. Para receber o conteúdo 0.6.0, abra **Atualizações → Baixar → Fechar jogo**. Abra novamente e confira **0.6.0** no Vale das Lanternas. Nas próximas atualizações de conteúdo, use o mesmo menu.
+O instalador 0.5.1 já inclui as raízes. Para receber o conteúdo 0.7.0, abra **Atualizações → Baixar → Fechar jogo**. Abra novamente e confira **0.7.0** no Vale das Lanternas. Nas próximas atualizações de conteúdo, use o mesmo menu.
 
-## Primeiros passos na 0.6.0
+## Mundo dos Cultivadores • 0.7.0
+
+- **Online** — Entre em Multiplayer → Online → Conectar. O perfil online começa com uma raiz própria. Na primeira conexão, aguarde o servidor gratuito acordar. A disponibilidade depende da cota de hospedagem.
+- **Recuperação** — No servidor Jade, toque duas vezes em Gerar chave de recuperação privada. Guarde a chave em um gerenciador de senhas. Quem tiver a chave poderá acessar o personagem. Gerar outra invalida a anterior. Para recuperar, desconecte o aparelho anterior, copie a chave e toque duas vezes em Recuperar com chave copiada. O código de salvamento offline tem outra finalidade.
+- **Praça** — Toque no nome da região para viajar. Use o mapa para selecionar jogadores. Há chat por região, seita, grupo e mensagens privadas. Não envie informações pessoais.
+- **PvP** — Ambos precisam ativar o PvP para lutar na mesma região. Jogadores com karma negativo são procurados. Vencer um procurado rende três pedras. As equipes 2×2 e 3×3 disputam duelos paralelos com placar agregado. Acesse pelo painel Personagem, junto ao pódio.
+- **Mercado** — A venda direta de minério custa quatro pedras, das quais três vão ao vendedor. O leilão de cinco minérios dura 60 segundos a partir do primeiro lance. O lance superado é devolvido.
+- **Offline** — Acesse Dao, forja e masmorras na tela inicial. Escolha um dos 13 Daos para estudar nas lutas, refine equipamentos em dez espaços e enfrente seis guardiões. As masmorras desta alfa são encontros individuais em arena. As regiões online usam deslocamento por passos e compartilham recursos visuais. O jogo ainda não possui todas as áreas e modalidades planejadas para o mundo aberto.
+
+O aplicativo Jade Teste é independente. Seu salvamento local não migra automaticamente para o Jade principal. Não desinstale nenhum aplicativo que contenha um personagem que você deseja manter.
+
+## Despertar das Seitas
 
 Na tela inicial, toque em **Despertar das Seitas**. Se já joga no canal Jade, atualize pelo menu do jogo. O salvamento é migrado na primeira abertura.
 
@@ -62,7 +73,7 @@ Em **Aparência**, personalize o personagem e arraste para girá-lo. Em **Armas*
 
 Duelo Wi-Fi funciona com duas instalações atualizadas na mesma rede de confiança. Uma cria a sala e a outra digita o IPv4 indicado. Os bônus de evolução solo ficam fora dos duelos.
 
-As partidas ranqueadas, salas por código e o chefe em dupla precisam de um servidor WSS compatível. **Não há servidor público ativo nesta versão.** Os testes foram feitos em computador com clientes locais. O desempenho em celulares físicos ainda precisa ser validado.
+O servidor público experimental aceita partidas ranqueadas, salas privadas e chefe cooperativo. Os testes de rede incluíram dois clientes externos. O desempenho em dispositivos Android físicos continua em validação.
 
 ## Distribuição
 
