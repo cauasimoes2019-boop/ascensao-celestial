@@ -1,24 +1,17 @@
-# Mundo dos Cultivadores • 0.7.0 em desenvolvimento
+# Ascensão Celestial • Mundo dos Cultivadores • 0.7.0-dev
 
-A distribuição pública continua na 0.6.0. O material de desenvolvimento no GitHub reúne os scripts alterados para aplicar sobre o projeto Godot 4.8 da versão 0.6.0, mantendo as pastas. O ZIP de desenvolvimento contém também os modelos, as fontes e o restante do código.
+O instalador Jade Teste usa o identificador br.celestial.mirante.jade.teste. O Android guarda o personagem local e a identificação online desta edição separadamente. O canal principal continua na 0.6.0. Não apague os dados de nenhum dos dois aplicativos para tentar transferir progresso.
 
-## Testar localmente
+Em Multiplayer, toque em Online e Conectar. O cliente preenche o endereço público do Railway. Se a instância estiver dormindo, a conexão pode demorar. O perfil online é vinculado ao aplicativo nesse aparelho e ainda não possui recuperação em outro aparelho. Não compartilhe informações pessoais no chat. Use o personagem online para testes.
 
-Use um perfil de testes separado. Os perfis online são vinculados a um identificador local por servidor. Não há recuperação de conta nem hospedagem pública nesta etapa. O serviço grava heroes.cfg no diretório de dados do Godot e escuta somente em loopback. Mantenha esse diretório privado.
+O botão superior esquerdo da praça alterna entre a praça e cinco regiões. O mapa permite selecionar outros jogadores. As equipes de dois ou três disputam duelos em paralelo, com o placar agregado. No mercado, o servidor reserva o minério, transfere três pedras ao vendedor e desconta quatro do comprador. A diferença é a taxa.
 
-    godot --headless --editor --import
-    godot --headless -s tests/legacy.gd
-    godot --headless -s tests/simulation.gd
-    godot --headless --fixed-fps 60 -- full
-    godot --fixed-fps 30 -- seven
-    godot --fixed-fps 30 -- six
-    godot --fixed-fps 30 -- touch
-    python tests/persistence.py
+## Projeto Godot 4.8
 
-O último teste exige Python com websockets e o executável godot no PATH. Ele inicia e reinicia um servidor descartável na porta 8855. Para testes manuais, inicie godot --headless -s servidor/server.gd e use ws://127.0.0.1:8855 em dois clientes do editor com diretórios de dados separados. O Android exige WSS.
+A pasta jogo contém o projeto de desenvolvimento para o instalador Jade. O arquivo project.godot identifica o instalador 0.5.1. O APK isolado de teste usa outra identificação e ignora o canal automático. O servidor tem projeto mínimo próprio em servidor-jade. Não há credenciais nem chaves de assinatura no projeto.
 
-## Escopo desta etapa
+Na pasta jogo, execute godot --headless --editor --import antes dos testes. Testes em modo gráfico usam godot --fixed-fps 30 -- six, seven ou touch, um por vez. Os testes de protocolo usam python tests/persistence.py com Python, websockets e godot disponíveis. Use perfis de teste separados.
 
-- O servidor controla raiz, arma, retiro, seita, forja e recompensas. A praça 3D tem mapa tático, grupos, contatos, chat e mercado com reserva de minério. As equipes de 2 e 3 competem em duelos paralelos com placar agregado. Não envie dados pessoais pelo chat de teste.
-- No modo solo há 13 Daos, dez espaços de forja, karma, clima e seis arenas de chefes. Os chefes reutilizam modelos. As masmorras ainda são confrontos individuais.
-- Faltam recuperação de conta, hospedagem persistente, controles de abuso, melhorias na economia e no PvP, exploração 3D além da praça, novas animações, modelos e validação física em Android. Não promover esta revisão ao canal Jade.
+## Limites da prévia
+
+Os dados do servidor ficam no volume Railway. A cota gratuita pode suspender o serviço. O modo online ainda não tem recuperação de conta, moderação completa, leilões gerais, caçadas ou PvP livre. A movimentação nas regiões ocorre por passos. Os encontros com seis chefes solo ainda usam arenas e modelos compartilhados. A revisão final de arte, animações, desempenho e testes em Android físico continua pendente.
