@@ -113,7 +113,7 @@ func backdrop():
 	diamond(p,18,GOLD)
 	diamond(p,10,GOLD,true)
 	line(p-Vector2(0,25),p+Vector2(0,25),GOLD,1)
-	txt("V A L E   D A S   L A N T E R N A S    •    0.7.0 • TESTE",l+54,v+74,18,GOLD)
+	txt("V A L E   D A S   L A N T E R N A S    •    0.7.0",l+54,v+74,18,GOLD)
 	if game.scene=="updates":
 		update_panel(l,v)
 	elif game.scene=="choose": home(l,v)
@@ -201,6 +201,8 @@ func battle():
 				for i in 3:
 					draw_arc(point,42+extent*140+i*9,i*2.+extent*4,i*2.+extent*4+PI,46,Color(tone,1.-extent),4,true)
 		txt(("Fera • Fase II" if game.jade.phase else "Fera espiritual") if sim.beast else game.jade.PEOPLE[game.jade.trial] if game.jade.trial>=0 else "Desafio %d / 9"%sim.wave,w*.5,125,20,CREAM,true)
+		if sim.beast and game.journey.boss>=0:
+			txt(game.journey.BOSSES[game.journey.boss],w*.5,171,20,GOLD,true)
 	if me.stun>0 or me.revenge>0:
 		box(Rect2(w*.5-148,202,296,54),DARK,GOLD)
 		txt("Contra-ataque!" if me.revenge>0 else "Guarda quebrada",w*.5,238,25,GOLD,true)
@@ -389,6 +391,12 @@ func editor_field(field,placeholder):
 	field.max_length=160
 	field.hide()
 func navigate(id):
+	if id=="backup_online":
+		game.online.safeguard()
+		return
+	if id=="recover_online":
+		game.online.recover()
+		return
 	if id.begins_with("social/"):
 		game.online.social(id.substr(7),chat_field)
 		return
@@ -742,16 +750,17 @@ func online_panel(x,y):
 		input_box.position=Vector2(x,y+239)
 		input_box.size=Vector2(502,64)
 		pair(x,y+331,"Conectar","connect","Servidor Jade","official",true)
-		txt("O personagem online é separado do offline.",x,y+446,21,FAINT)
+		row(x,y+420,"Recuperar com chave copiada","recover_online")
+		txt("Perfil separado do offline. Não compartilhe a chave.",x,y+517,19,FAINT)
 	elif o.name_tag!="" and not o.queue:
 		txt(o.name_tag+"   •   %d pontos"%o.score,x,y+203,24,GOLD)
 		pair(x,y+245,"Ranqueada","rank","Chefe em dupla","raid",true)
 		code_box.position=Vector2(x,y+335)
 		code_box.size=Vector2(248,63)
 		button(Rect2(x+260,y+335,242,63),"Sala privada","private",false,22)
-		txt("Pódio   "+o.top,x,y+442,19,FAINT)
+		button(Rect2(x,y+412,502,40),"Gerar chave de recuperação privada","backup_online",false,18)
 		pair(x,y+456,"Personagem","net/profile","Praça","social/enter",true)
-	txt(o.status,x,y+553,21,JADE)
+	txt(o.status,x,y+568,19,JADE)
 func explore():
 	var weather=game.journey.weather()
 	if weather==2:box(Rect2(0,0,w,h),Color("c5dfe542"))

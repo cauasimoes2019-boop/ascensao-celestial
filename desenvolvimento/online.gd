@@ -2,6 +2,40 @@ extends Node
 const VERSION=700
 const PUBLIC_URL="wss://servidor-jade-production.up.railway.app"
 var hero={}
+var price=0
+var left=0
+var wild=false
+var target_wild=false
+var recovery=false
+var pending_backup=""
+var approval=""
+var muted=false
+func safeguard():
+	if endpoint!=PUBLIC_URL or not active:return
+	if approval!="backup":
+		approval="backup"
+		status="Toque de novo • substitui a chave anterior."
+		return
+	approval=""
+	pending_backup=Crypto.new().generate_random_bytes(32).hex_encode()
+	send({"t":"backup","digest":pending_backup.sha256_text()})
+func recover():
+	var data=DisplayServer.clipboard_get().strip_edges()
+	if data.length()!=72 or not data.begins_with("JADE-07-") or not data.substr(8).is_valid_hex_number():
+		status="Copie a chave privada antes de recuperar."
+		return
+	if approval!=data.sha256_text():
+		approval=data.sha256_text()
+		status="Confirme para trocar o perfil neste aparelho."
+		return
+	connect_server(PUBLIC_URL,data.substr(8))
+func remember():
+	var cfg=ConfigFile.new()
+	cfg.load("user://portal.cfg")
+	cfg.set_value(endpoint.sha256_text(),"ticket",ticket)
+	cfg.set_value(endpoint.sha256_text(),"recover",recovery)
+	cfg.set_value("remote","url",endpoint)
+	if cfg.save("user://portal.cfg")!=OK:status="Falha ao salvar o acesso."
 var ranks=[]
 var zone=0
 var team=[]
@@ -27,7 +61,7 @@ func bind(owner):
 	cfg.load("user://portal.cfg")
 	endpoint=cfg.get_value("remote","url",PUBLIC_URL)
 	if endpoint=="" or endpoint.begins_with("ws://"):endpoint=PUBLIC_URL
-func connect_server(url):
+func connect_server(url,restore=""):
 	stop()
 	if not url.begins_with("wss://") and not (OS.has_feature("editor") and url.begins_with("ws://127.0.0.1:")):
 		status="Use o endereço wss:// do servidor."
@@ -36,11 +70,15 @@ func connect_server(url):
 	var cfg=ConfigFile.new()
 	cfg.load("user://portal.cfg")
 	ticket=cfg.get_value(url.sha256_text(),"ticket","")
-	if ticket.is_empty():
+	recovery=cfg.get_value(url.sha256_text(),"recover",false)
+	if restore!="":
+		ticket=restore
+		recovery=true
+	elif ticket.is_empty():
+		recovery=false
 		ticket=Crypto.new().generate_random_bytes(32).hex_encode()
 		cfg.set_value(url.sha256_text(),"ticket",ticket)
-	cfg.set_value("remote","url",url)
-	cfg.save("user://portal.cfg")
+	if restore=="":remember()
 	ws=WebSocketPeer.new()
 	active=ws.connect_to_url(url)==OK
 	status="Conectando… O servidor pode levar até 1 min." if active else "Endereço indisponível"
@@ -48,6 +86,9 @@ func connect_server(url):
 func stop():
 	if active: ws.close()
 	active=false
+	approval=""
+	pending_backup=""
+	wild=false
 	name_tag=""
 	hero={}
 	people=[]
@@ -82,20 +123,31 @@ func _process(dt):
 		return
 	if ws.get_ready_state()!=WebSocketPeer.STATE_OPEN: return
 	if not logged:
-		send({"t":"auth","v":VERSION,"ticket":ticket})
+		send({"t":"auth","v":VERSION,"ticket":ticket,"recover":recovery})
 		logged=true
 	while ws.get_available_packet_count()>0:
 		clock=0
 		var m=JSON.parse_string(ws.get_packet().get_string_from_utf8())
 		if not m is Dictionary: continue
 		match m.get("t",""):
+			"backup":
+				if pending_backup!="" and endpoint==PUBLIC_URL:
+					if recovery:
+						ticket=pending_backup
+						remember()
+					DisplayServer.clipboard_set("JADE-07-"+pending_backup)
+					pending_backup=""
+					status="Chave copiada. Guarde em local privado."
 			"ranks":
 				ranks=m.tops
 				top=m.top
 			"plaza":
 				people=m.list
+				price=int(m.get("bid",0))
+				left=int(m.get("left",0))
 				local_id=int(m.id)
 				for a in people:
+					if a[0]==local_id and a.size()>11:wild=a[11]
 					if a[0]==local_id and a.size()>10 and zone!=int(a[10]):
 						zone=int(a[10])
 						if g.scene=="plaza":
@@ -107,6 +159,7 @@ func _process(dt):
 								g.land.pet.hide()
 								g.land.guide.hide()
 			"chat":
+				if muted:continue
 				messages.append(m.line)
 				if messages.size()>4:messages.pop_front()
 			"hero":hero=m.data
@@ -116,6 +169,7 @@ func _process(dt):
 				top=str(m.top)
 				war=m.war
 				status="Conectado"
+				remember()
 			"start":
 				g.seat=int(m.seat)
 				g.sim.start(int(m.a),int(m.b),false,1,0,0)
@@ -151,6 +205,10 @@ var selected=0
 var channel=0
 const CHANNELS=["Global","Região","Seita","Grupo","Privado"]
 func social(op,field):
+	if op=="mute":
+		muted=not muted
+		messages.clear()
+		return
 	if op=="shop":
 		shop=not shop
 		return
@@ -167,7 +225,7 @@ func social(op,field):
 		g.change("plaza")
 		zone=0
 	if op=="leave":g.change("online")
-	send({"t":"social","op":"walk" if op in ["up","down","left","right"] else op,"dir":op,"channel":CHANNELS[channel],"text":field.text if op=="chat" else "","to":selected,"offer":offer_id})
+	send({"t":"social","op":"walk" if op in ["up","down","left","right"] else op,"dir":op,"channel":CHANNELS[channel],"text":field.text if op=="chat" else "","to":selected,"offer":offer_id,"price":price})
 	if op=="chat":field.clear()
 func plaza(h,field):
 	var x=h.w*.5-560
@@ -181,6 +239,7 @@ func plaza(h,field):
 	for i in (96 if overview else 0):
 		h.box(Rect2(x+18+(i%12)*46,y+88+(i/12)*44,44,42),Color("163936" if i%12<6 else "253a52"))
 	offer_id=""
+	target_wild=false
 	var desc="Toque em outro cultivador"
 	for a in people:
 		if a.size()>10 and a[10]!=zone:continue
@@ -188,9 +247,12 @@ func plaza(h,field):
 		if not overview:
 			if not avatars.has(int(a[0])):continue
 			rect.position=g.camera.unproject_position(avatars[int(a[0])].position+Vector3.UP*1.28)-Vector2(21,21)
-		h.button(rect,"Eu" if a[0]==local_id else str(int(a[0])), "social/select"+str(int(a[0])),a[0]==selected or a[0]==local_id,16)
+		h.button(rect,"Eu" if a[0]==local_id else ("!" if a.size()>11 and a[11] else "")+str(int(a[0])), "social/select"+str(int(a[0])),a[0]==selected or a[0]==local_id,16)
 		if a[0]==selected:offer_id=a[9]
 		if a[0]==selected:desc="%s • Camada %d • Grupo %d • %d pts"%[a[1],a[4]+1,a[6],a[7]]
+		if a[0]==selected and a.size()>12:
+			target_wild=a[11] and a[0]!=local_id
+			if a[12]<0:desc="Procurado • recompensa de 3 pedras"
 	h.txt(desc,x+20,y+481,20,h.JADE)
 	for i in 4:h.button(Rect2(x+20+i*135,y+504,124,58),["←","↑","↓","→"][i],"social/"+["left","up","down","right"][i])
 	h.button(Rect2(x+20,y+577,255,54),"Entrar / sair do grupo","social/group",false,19)
@@ -204,11 +266,15 @@ func plaza(h,field):
 		if offer_id!="" and selected!=local_id:h.button(Rect2(x+600,y+299,490,60),"Comprar do selecionado • 4 pedras","social/buy",true,20)
 		else:h.txt("Selecione um vendedor na praça.",x+600,y+335,20,h.JADE)
 		h.txt("Vendedores • "+", ".join(people.filter(func(a):return a[9]!="").map(func(a):return str(int(a[0])))).left(31),x+600,y+392,20,h.CREAM)
-		for i in mini(5,hero.sales.size()):h.txt(hero.sales[i],x+600,y+444+39*i,19,h.FAINT)
+		h.button(Rect2(x+600,y+551,490,68),"Leilão • 5 minérios • Lance %d • %ds"%[price+2,left if left else 60],"social/bid",false,19)
+		for i in mini(3,hero.sales.size()):h.txt(hero.sales[i],x+600,y+444+39*i,19,h.FAINT)
 		return
+	h.button(Rect2(x+600,y+401,145,59),"PvP ativo" if wild else "Ativar PvP","social/wild",wild,18)
+	if wild and target_wild:h.button(Rect2(x+754,y+401,166,59),"Desafiar","social/challenge",true,18)
+	h.button(Rect2(x+926,y+401,166,59),"Ouvir chat" if muted else "Silenciar","social/mute",false,18)
 	h.txt("Amigos • "+", ".join(hero.friends).left(37),x+600,y+111,19,h.GOLD)
-	for i in messages.size():
-		var t=messages[i]
+	for i in mini(3,messages.size()):
+		var t=messages[maxi(0,messages.size()-3)+i]
 		for j in 3:h.txt(t.substr(j*36,36),x+600,y+155+85*i+24*j,18,h.CREAM)
 	field.position=Vector2(x+600,y+495)
 	field.size=Vector2(492,61)

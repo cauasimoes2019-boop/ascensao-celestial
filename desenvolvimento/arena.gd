@@ -212,6 +212,10 @@ func begin():
 	rival.customize(wave%2,(wave+1)%3,wave%4,[1,4,5][wave%3],wave%3,wave%3)
 	rival.show()
 	rival.crown.visible=sim.beast
+	journey.insignia()
+	if sim.solo and journey.boss>=0:
+		var kind=journey.boss
+		rival.customize(kind%2,kind%3,kind,[2,1,0,3,4,5][kind],kind%4,kind%3)
 	old_hp=[sim.fighters[0].maxhp,sim.fighters[1].maxhp]
 	old_attack=[0,0]
 	old_dash=0.0
@@ -221,6 +225,7 @@ func begin():
 	place()
 
 func place():
+	journey.animate(time)
 	for i in 2:
 		var f=sim.fighters[i]
 		if f.hp<old_hp[i]: audio.play("impact")

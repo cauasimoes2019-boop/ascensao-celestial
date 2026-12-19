@@ -452,6 +452,11 @@ func check_plaza(g):
 	await RenderingServer.frame_post_draw
 	g.get_viewport().get_texture().get_image().save_png("../city.png")
 	await tap(g,"social/view")
+	await tap(g,"social/shop")
+	await tap(g,"social/wild")
+	while not g.online.wild:await get_tree().process_frame
+	await tap(g,"social/mute")
+	assert(g.online.muted)
 	for i in 6:
 		await tap(g,"social/travel")
 		while g.online.zone!=(i+1)%6:await get_tree().process_frame

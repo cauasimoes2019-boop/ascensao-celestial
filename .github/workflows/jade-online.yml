@@ -14,7 +14,7 @@ jobs:
       - name: Validar WSS e persistência com dois clientes
         run: |
           python - <<'PY'
-          import asyncio, json, secrets, websockets
+          import hashlib, asyncio, json, secrets, websockets
           async def send(w,**m): await w.send(json.dumps(m))
           async def recv(w,t):
               while True:
@@ -45,12 +45,20 @@ jobs:
                       snap=await recv(a,'plaza')
                       if any(r[0]==snap['id'] and r[10]==1 for r in snap['list']):break
               print("Pódio e viagem confirmados")
+              assert len(snap["list"][0])>=13 and 'bid' in snap
+              await asyncio.sleep(.4)
+              private=secrets.token_hex(32)
+              await send(a,t="backup",digest=hashlib.sha256(private.encode()).hexdigest())
+              await recv(a,'backup')
               await a.close()
               await b.close()
               await asyncio.sleep(2)
-              a,h3=await login(k)
+              a=await websockets.connect('wss://servidor-jade-production.up.railway.app')
+              await send(a,t="auth",v=700,ticket=private,recover=True)
+              h3=(await recv(a,'hero'))['data']
               assert h2==h3
               await a.close()
               print("WSS, chat privado e reconexão confirmados")
           asyncio.run(check())
           PY
+

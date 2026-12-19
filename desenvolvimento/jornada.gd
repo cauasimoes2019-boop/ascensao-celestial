@@ -111,3 +111,23 @@ func draw(h):
 	h.txt(note,x+470,y+335,25,h.CREAM,true)
 	for i in actions.size():h.button(Rect2(x+i*477,y+410,457,75),actions[i][0],"r/"+actions[i][1],i==0,22)
 	h.button(Rect2(x,y+530,934,66),"Voltar","back")
+
+var sigil
+func insignia():
+	if is_instance_valid(sigil):sigil.queue_free()
+	if boss<0 or not g.sim.solo:return
+	var geo=preload("res://shapes.gd").new()
+	var color=["91dfff","ff853d","74e39a","ffefcc","c398ff","5660dd"][boss]
+	for side in [-1,1]:
+		for i in (boss+3):
+			var angle=.23+1.6*(i+1)/(boss+3)
+			var start=Vector3(.18*side,.1,.0)
+			var tip=Vector3(side*sin(angle),cos(angle),-.16)*(.85+.16*cos(i*PI))
+			geo.beam(start,tip,.076,.012,color,5)
+			geo.rock(tip,Vector3.ONE*.055,"ffeda9",5)
+	sigil=geo.build(g.rival)
+	sigil.position=Vector3(0,1.27,-.28)
+func animate(t):
+	if is_instance_valid(sigil):
+		sigil.rotation.z=.12*sin(2.5*t)
+		sigil.scale=Vector3.ONE*(1.0+.07*sin(t*4.)+float(g.jade.phase)*.25)
