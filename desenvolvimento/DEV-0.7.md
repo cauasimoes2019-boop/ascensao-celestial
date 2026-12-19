@@ -1,17 +1,18 @@
-# Ascensão Celestial • Mundo dos Cultivadores • 0.7.0-dev
+# Ascensão Celestial Jade • Alfa Android
 
-O instalador Jade Teste usa o identificador br.celestial.mirante.jade.teste. O Android guarda o personagem local e a identificação online desta edição separadamente. O canal principal continua na 0.6.0. Não apague os dados de nenhum dos dois aplicativos para tentar transferir progresso.
+## Mundo dos Cultivadores • 0.7.0
 
-Em Multiplayer, toque em Online e Conectar. O cliente preenche o endereço público do Railway. Se a instância estiver dormindo, a conexão pode demorar. O perfil online é vinculado ao aplicativo nesse aparelho e ainda não possui recuperação em outro aparelho. Não compartilhe informações pessoais no chat. Use o personagem online para testes.
+- **Online** — Entre em Multiplayer → Online → Conectar. O perfil online começa com uma raiz própria. Na primeira conexão, aguarde o servidor gratuito acordar. A disponibilidade depende da cota de hospedagem.
+- **Recuperação** — No servidor Jade, toque duas vezes em Gerar chave de recuperação privada. Guarde a chave em um gerenciador de senhas. Quem tiver a chave poderá acessar o personagem. Gerar outra invalida a anterior. Para recuperar, desconecte o aparelho anterior, copie a chave e toque duas vezes em Recuperar com chave copiada. O código de salvamento offline tem outra finalidade.
+- **Praça** — Toque no nome da região para viajar. Use o mapa para selecionar jogadores. Há chat por região, seita, grupo e mensagens privadas. Não envie informações pessoais.
+- **PvP** — Ambos precisam ativar o PvP para lutar na mesma região. Jogadores com karma negativo são procurados. Vencer um procurado rende três pedras. As equipes 2×2 e 3×3 disputam duelos paralelos com placar agregado. Acesse pelo painel Personagem, junto ao pódio.
+- **Mercado** — A venda direta de minério custa quatro pedras, das quais três vão ao vendedor. O leilão de cinco minérios dura 60 segundos a partir do primeiro lance. O lance superado é devolvido.
+- **Offline** — Acesse Dao, forja e masmorras na tela inicial. Escolha um dos 13 Daos para estudar nas lutas, refine equipamentos em dez espaços e enfrente seis guardiões. As masmorras desta alfa são encontros individuais em arena. As regiões online usam deslocamento por passos e compartilham recursos visuais. O jogo ainda não possui todas as áreas e modalidades planejadas para o mundo aberto.
 
-O botão superior esquerdo da praça alterna entre a praça e cinco regiões. O mapa permite selecionar outros jogadores. As equipes de dois ou três disputam duelos em paralelo, com o placar agregado. No mercado, o servidor reserva o minério, transfere três pedras ao vendedor e desconta quatro do comprador. A diferença é a taxa.
+O aplicativo Jade Teste é independente. Seu salvamento local não migra automaticamente para o Jade principal. Não desinstale nenhum aplicativo que contenha um personagem que você deseja manter.
 
-## Projeto Godot 4.8
+## Desenvolvimento
 
-A pasta jogo contém o projeto de desenvolvimento para o instalador Jade. O arquivo project.godot identifica o instalador 0.5.1. O APK isolado de teste usa outra identificação e ignora o canal automático. O servidor tem projeto mínimo próprio em servidor-jade. Não há credenciais nem chaves de assinatura no projeto.
+O projeto Godot 4.8 em jogo mantém a versão de base do APK 0.5.1. A edição de conteúdo é 0.7.0, build 700. O pacote assinado está em distribuicao/jade. Para evitar o canal de produção no editor, use o argumento de usuário dev. Os arquivos do Blender estão na pasta atelier.
 
-Na pasta jogo, execute godot --headless --editor --import antes dos testes. Testes em modo gráfico usam godot --fixed-fps 30 -- six, seven ou touch, um por vez. Os testes de protocolo usam python tests/persistence.py com Python, websockets e godot disponíveis. Use perfis de teste separados.
-
-## Limites da prévia
-
-Os dados do servidor ficam no volume Railway. A cota gratuita pode suspender o serviço. O modo online ainda não tem recuperação de conta, moderação completa, leilões gerais, caçadas ou PvP livre. A movimentação nas regiões ocorre por passos. Os encontros com seis chefes solo ainda usam arenas e modelos compartilhados. A revisão final de arte, animações, desempenho e testes em Android físico continua pendente.
+Use perfis de testes isolados. Execute godot --headless --editor --import antes dos testes. A suíte gráfica usa godot --fixed-fps 30 -- seven, six ou touch. O teste tests/persistence.py exige Godot no PATH, Python e websockets. Ele executa um serviço descartável em loopback. As credenciais e chaves privadas não estão incluídas.

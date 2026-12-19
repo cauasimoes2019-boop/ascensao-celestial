@@ -61,4 +61,12 @@ jobs:
               print("WSS, chat privado e reconexão confirmados")
           asyncio.run(check())
           PY
+      - name: Conferir pacote público do atualizador
+        run: |
+          set -eu
+          url=https://raw.githubusercontent.com/cauasimoes2019-boop/ascensao-celestial/main/jade
+          curl -fsSL --retry 3 "$url/jade-700.pck" -o jogo.pck
+          echo '6d521167a9823244db90ff34e76ee781c3ff1dfd7d4c3d2c3ebcfe2a06d00ce6  jogo.pck' | sha256sum -c -
+          curl -fsSL --retry 3 "$url/canal.json?build=700" -o canal.json
+          python -c 'import json; m=json.loads(json.load(open("canal.json"))["payload"]); assert m["build"]==700 and m["bytes"]==2221384'
 
