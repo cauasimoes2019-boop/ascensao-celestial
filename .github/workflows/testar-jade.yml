@@ -27,7 +27,7 @@ jobs:
           cd servidor-jade
           PATH="/tmp:$PATH" python ../desenvolvimento/tests/persistence.py
           export PATH="/tmp:$PATH"
-          for suite in migrate8 duel8 trade8 auction; do
+          for suite in migrate8 duel8 world8 trade8 auction; do
             python ../desenvolvimento/tests/$suite.py 2>&1 | tee /tmp/$suite.log
             ! grep -q 'SCRIPT ERROR' /tmp/$suite.log || exit 1
           done
@@ -43,7 +43,7 @@ jobs:
           timeout 20 godot --headless -s spirits8.gd 2>&1 | tee /tmp/spirits.log
           grep 'SPIRITS PASS' /tmp/spirits.log
           ! grep -q 'SCRIPT ERROR' /tmp/spirits.log
-          for script in bazaar8 identity8; do
+          for script in bazaar8 identity8 frontier8; do
             cp ../desenvolvimento/tests/$script.gd .
             timeout 20 godot --headless -s $script.gd 2>&1 | tee /tmp/$script.log
             grep 'PASS' /tmp/$script.log

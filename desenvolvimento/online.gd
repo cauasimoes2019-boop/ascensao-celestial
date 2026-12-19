@@ -2,6 +2,9 @@ extends Node
 const VERSION=800
 const REGIONS=["Praça das Lanternas","Floresta Espiritual","Montanhas Celestiais","Cidade Imperial","Ruínas Ancestrais","Abismo Demoníaco","Planícies Carmesins","Deserto das Almas","Oceano Espiritual","Pico dos Imortais"]
 var flying=false
+var encounter=[]
+var enemy
+var projectile=0.
 var api=""
 var linked=false
 var account=preload("res://account.gd").new()
@@ -99,6 +102,7 @@ func stop():
 	g.gate.order={}
 	g.gate.offers=[]
 	g.gate.approval=""
+	g.gate.open=false
 	g.gate.page=0
 	g.gate.pick=0
 	pve=false
@@ -159,6 +163,7 @@ func _process(dt):
 				ranks=m.tops
 				top=m.top
 			"plaza":
+				encounter=m.get("encounter",[])
 				people=m.list
 				price=int(m.get("bid",0))
 				left=int(m.get("left",0))
@@ -251,6 +256,7 @@ var selected=0
 var channel=0
 const CHANNELS=["Global","Região","Seita","Grupo","Privado"]
 func social(op,field):
+	if op in ["strike","bolt"]:projectile=.32
 	if op=="roam":
 		roam=not roam
 		g.stick=Vector2.ZERO
@@ -368,11 +374,34 @@ func roam_panel(h):
 	h.button(Rect2(h.w-422,h.h-122,180,80),"Esquivar","social/roll",false,23)
 	h.button(Rect2(h.w-224,h.h-218,180,80),"Colher","gate/gather",false,23)
 	h.button(Rect2(h.w-422,h.h-218,180,80),"Pousar" if flying else "Voar","social/fly",false,23)
+	if zone and encounter.size()>=7:
+		h.box(Rect2(36,110,285,114),Color("081c2be6"),h.GOLD)
+		h.txt("Vida  %d / 100"%encounter[2],54,142,20,h.JADE)
+		h.txt(("Fera  %d / %d"%[encounter[0],encounter[1]]) if encounter[0]>0 else "Retorno em %d s"%ceili(encounter[4]),54,176,20,h.CREAM)
+		if encounter[6]>0:h.txt("Recuperando • %d s"%ceili(encounter[6]),54,209,18,h.GOLD)
+		elif encounter[3]>0:h.txt("Ataque em %.1f s"%encounter[3],54,209,18,h.GOLD)
+		else:h.txt("Encontre a fera no centro",54,209,18,h.FAINT)
+		h.button(Rect2(h.w-224,h.h-315,180,80),"Golpear","social/strike",true,21)
+		h.button(Rect2(h.w-422,h.h-315,180,80),"Projétil","social/bolt",false,21)
+		h.button(Rect2(h.w-620,h.h-315,180,80),"Curar grupo","social/heal",false,21)
+		if encounter[0]>0 and not g.camera.is_position_behind(Vector3.UP):
+			var aim=g.camera.unproject_position(Vector3.UP)
+			if projectile>0 and avatars.has(local_id):
+				var from=g.camera.unproject_position(avatars[local_id].position+Vector3.UP)
+				h.draw_circle(from.lerp(aim,1.-projectile/.32),10,h.JADE)
+			if encounter[3]>0 and encounter[3]<1:
+				h.draw_arc(aim,70+encounter[3]*38,0,TAU,48,Color("ff8653"),5)
+		h.box(Rect2(36,236,176,110),Color("102e37da"),h.JADE)
+		h.diamond(Vector2(124,291),7,h.GOLD,true)
+		for p in people:
+			if p[10]==zone:h.draw_circle(Vector2(48+p[2]*13.8,245+p[3]*13),5,h.JADE if p[0]==local_id else h.CREAM)
 	h.txt("%d ervas   •   %d minérios"%[hero.life.herb,hero.ore],h.w*.5,h.h-50,21,h.CREAM,true)
 
 var shop=false
 var offer_id=""
 func clear_world():
+	if is_instance_valid(enemy):enemy.queue_free()
+	enemy=null
 	for pawn in avatars.values():pawn.queue_free()
 	avatars.clear()
 func world(dt):
@@ -383,6 +412,17 @@ func world(dt):
 	if roam:
 		step_timer-=dt
 		if step_timer<=0 and (g.stick.length()>.01 or moving):motion()
+	if zone and encounter.size()>=7:
+		if not is_instance_valid(enemy):
+			enemy=preload("res://spirits.gd").new()
+			enemy.make(g,[0,2,9,11,7,10,8,5,6,4][zone],2,true)
+			enemy.scale=Vector3.ONE*1.38
+		enemy.visible=encounter[0]>0
+		enemy.animate(g.time)
+		if avatars.has(local_id):
+			var focus=avatars[local_id].position
+			enemy.rotation.y=atan2(focus.x,focus.z)
+	projectile=maxf(0.,projectile-dt)
 	var seen={}
 	for row in people:
 		if row.size()>10 and row[10]!=zone:continue

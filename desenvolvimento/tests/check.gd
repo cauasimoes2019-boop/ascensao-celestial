@@ -495,6 +495,8 @@ func eight(g):
 	assert(g.scene=="account")
 	await tap(g,"net/lobby")
 	await tap(g,"net/life")
+	await tap(g,"gate/index")
+	await tap(g,"gate/tab0")
 	await tap(g,"gate/daily")
 	for k in 60:
 		if g.online.hero.ore:break
@@ -514,6 +516,23 @@ func eight(g):
 	await tap(g,"social/leave")
 	await tap(g,"back")
 	assert(g.scene=="title" and g.path.data==original)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	await tap(g,"gate/plaza")
+	for k in 90:
+		if g.scene=="plaza" and g.online.avatars.size()>0:break
+		await get_tree().process_frame
+	assert(g.scene=="plaza" and g.online.roam)
+	await tap(g,"social/travel")
+	while g.online.zone!=1:await get_tree().process_frame
+	await tap(g,"social/strike")
+	await tap(g,"social/bolt")
+	await tap(g,"social/heal")
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png("../roam8.png")
+	await tap(g,"social/cultivate")
+	assert(g.scene=="life" and g.path.data==original)
+	g.menu()
 	await get_tree().process_frame
 	await get_tree().process_frame
 	print("EIGHT PASS")

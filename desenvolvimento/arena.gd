@@ -264,6 +264,7 @@ func place():
 
 func _process(dt):
 	gate.poll()
+	audio.score(dt,scene=="title" and not path.data.mute)
 	time+=dt
 	age+=dt
 	hud.queue_redraw()
@@ -293,6 +294,10 @@ func _process(dt):
 		hero.aura.show()
 		hero.rotation.y=-.32+sin(time*.63)*.09+preview_turn
 		hero.position.x=1.20*maxf(1,get_viewport().get_visible_rect().size.aspect()/1.778)
+		if scene=="title":
+			hero.position.y=.16+sin(time*1.15)*.06
+			camera.position=Vector3(.08*sin(time*.26),1.97,5.42)
+			camera.look_at(Vector3(0,1.2,0))
 		if scene=="looks" and zoom:
 			camera.fov=26
 			camera.position=Vector3(hero.position.x-.72*maxf(1.,get_viewport().get_visible_rect().size.aspect()/1.778),1.78,2.81)

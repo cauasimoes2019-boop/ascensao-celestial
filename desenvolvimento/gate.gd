@@ -2,6 +2,7 @@ extends RefCounted
 const TALENT=["Coração da Espada","Olhos Celestiais","Alma da Alquimia","Corpo de Ferro","Elo das Feras","Memória Ancestral","Boa Fortuna","Espírito Sereno","Filho do Trovão","Compreensão"]
 const TABS=["Cultivo","Treino","Oficina","Jornada","Técnicas","Alquimia","Feras","Equipamento","Dao","Seita","Pessoas","Aparência","Linhagem","Biblioteca","Grandes seitas","Construções","Territórios","Mercado","Extrato"]
 const COUNT=[1,4,1,6,12,3,12,10,13,1,6,6,1,60,1,12,8,9,12]
+var open=false
 var order={}
 const Bazaar=preload("res://bazaar.gd")
 var offers=[]
@@ -54,7 +55,15 @@ func title(h,x,y):
 	if Updates.state in ["available","restart","native"]:h.txt("Atualização disponível",x+251,y+693,20,h.GOLD,true)
 func act(g,op):
 	var o=g.online
+	if op.begins_with("tab"):
+		page=int(op.substr(3))
+		pick=0
+		open=false
+		if page==17:market(o,"view")
+		if page in [14,15,16]:o.send({"t":"order","op":"view"})
+		return
 	match op:
+		"index":open=not open
 		"status":refresh(o.PUBLIC_URL)
 		"legacy":
 			g.legacy=true
@@ -67,7 +76,7 @@ func act(g,op):
 			g.legacy=false
 			g.change("online")
 			destination=op
-			if op!="account":o.connect_server(o.PUBLIC_URL)
+			if op!="account":o.connect_server("ws://127.0.0.1:8855" if OS.has_feature("editor") and "eight" in OS.get_cmdline_user_args() else o.PUBLIC_URL)
 		"prev","next":
 			page=posmod(page+(1 if op=="next" else -1),TABS.size())
 			pick=0
@@ -106,6 +115,13 @@ func panel(h,x,y):
 	var g=h.game
 	var a=g.online.hero
 	if not a.has("life"):return
+	if open:
+		h.box(Rect2(x-20,y+90,1080,607),Color("091c2af9"),h.GOLD)
+		h.txt("Caminhos do cultivador",x+20,y+155,37,h.CREAM,false,h.TITLE)
+		for k in TABS.size():
+			h.button(Rect2(x+18+k%4*258,y+196+k/4*89,245,75),TABS[k],"gate/tab"+str(k),page==k,21)
+		h.button(Rect2(x+18+3*258,y+196+4*89,245,75),"Voltar","gate/index",false,21)
+		return
 	var d=a.life
 	var s=d.soul
 	var j=d.jade
@@ -113,7 +129,7 @@ func panel(h,x,y):
 	h.txt(g.path.REALMS[int(a.level)/9]+"   •   "+str(int(a.level)%9+1),x,y+133,34,h.GOLD)
 	h.txt("Qi %d / %d    •    %d pedras    •    %d minérios"%[a.qi,a.cap,a.coin,a.ore],x,y+180,20,h.CREAM)
 	h.button(Rect2(x,y+207,70,58),"‹","gate/prev")
-	h.txt(TABS[page],x+251,y+246,26,h.JADE,true)
+	h.button(Rect2(x+78,y+207,346,58),TABS[page]+"   ▾","gate/index",false,22)
 	h.button(Rect2(x+432,y+207,70,58),"›","gate/next")
 	var label=""
 	var hint=""

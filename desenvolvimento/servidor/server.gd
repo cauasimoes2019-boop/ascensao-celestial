@@ -175,8 +175,14 @@ func handle(c,m):
 			challenge(c,op,int(ix))
 			return
 		var p=c.hero.duplicate(true)
+		if op=="gather" and c.inside and c.zone:
+			var patch=frontier.area(c.zone)
+			if patch.harvest>Time.get_ticks_msec()/1000.:
+				send(c,{"t":"notice","msg":"Aguarde a renovação da área"})
+				return
 		var count=p.life.collected
 		var notice=preload("res://pilgrim.gd").new().run(p,op,int(ix))
+		if p.life.collected>count and c.inside and c.zone:frontier.area(c.zone).harvest=Time.get_ticks_msec()/1000.+8
 		if p.life.collected>count and orders.member.has(c.key):
 			var house=orders.houses[orders.member[c.key]]
 			if house.active:
@@ -399,6 +405,7 @@ func act(c,m):
 		_:return
 	persist(c,p)
 
+var frontier=preload("res://frontier.gd").new()
 var sync=0.
 func companion(p):
 	if not p.has("life") or p.life.jade.pet<0:return []
@@ -423,13 +430,15 @@ func plaza(dt):
 	sync+=dt
 	if sync<.2:return
 	sync=0.
+	var now=Time.get_ticks_msec()/1000.
+	frontier.tick(clients,now)
 	settle()
 	var rows=[]
 	for c in clients.values():
 		if not c.get("inside",false) or c.play:continue
 		rows.append([c.id,display(c.key),c.x,c.y,c.hero.level,c.hero.sect,c.team,c.score,c.hero.weapon,c.hero.offer,c.zone,c.wild,c.hero.karma,c.hero.get("life",{}).get("look",[]),c.get("alt",0.),c.get("dash",0.),c.get("fly",false),companion(c.hero)])
 	for c in clients.values():
-		if c.get("inside",false) and not c.play:send(c,{"t":"plaza","list":rows,"id":c.id,"bid":lot(),"left":seconds_left()})
+		if c.get("inside",false) and not c.play:send(c,{"t":"plaza","encounter":frontier.snap(c,now),"list":rows,"id":c.id,"bid":lot(),"left":seconds_left()})
 func social(c,m):
 	if c.play or c.room!="":return
 	var op=m.get("op","")
@@ -466,6 +475,15 @@ func social(c,m):
 			c.wild=false
 			c.inside=false
 			c.team=0
+		"strike","bolt","heal":
+			if c.protocol!=800:return
+			for player in frontier.act(c,op,clients,Time.get_ticks_msec()/1000.):
+				var spoils=player.hero.duplicate(true)
+				spoils.coin+=5+c.zone*2
+				spoils.ore+=1
+				spoils.dao[spoils.life.journey.focus]+=2
+				spoils.wins+=1
+				if persist(player,spoils):send(player,{"t":"notice","msg":"Fera vencida • +%d pedras, 1 minério e 2 XP de Dao"%(5+c.zone*2)})
 		"fly":
 			if c.protocol!=800 or c.hero.rest:return
 			if c.hero.level<9:
