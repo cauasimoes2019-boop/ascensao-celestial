@@ -1,4 +1,4 @@
-# Ascensão Celestial · Raízes espirituais
+# Ascensão Celestial · O Despertar das Seitas
 
 RPG de cultivação e artes marciais em português para Android ARM64. Alfa de testes com controle por toque.
 
@@ -6,7 +6,21 @@ RPG de cultivação e artes marciais em português para Android ARM64. Alfa de t
 
 Abra o arquivo **Ascensao-Celestial.apk** em Downloads e instale **Ascensão Celestial Jade**. Se usava a versão 0.2.0, mantenha o aplicativo antigo para preservar seu personagem. Jade é uma instalação separada e não importa o progresso da versão antiga.
 
-O instalador 0.5.1 já inclui as raízes. Para receber o conteúdo 0.5.2, abra **Atualizações → Baixar → Fechar jogo**. Abra novamente e confira **0.5.2** no Vale das Lanternas. Nas próximas atualizações de conteúdo, use o mesmo menu.
+O instalador 0.5.1 já inclui as raízes. Para receber o conteúdo 0.6.0, abra **Atualizações → Baixar → Fechar jogo**. Abra novamente e confira **0.6.0** no Vale das Lanternas. Nas próximas atualizações de conteúdo, use o mesmo menu.
+
+## Primeiros passos na 0.6.0
+
+Na tela inicial, toque em **Despertar das Seitas**. Se já joga no canal Jade, atualize pelo menu do jogo. O salvamento é migrado na primeira abertura.
+
+- **Ordem** reúne promoções, missões e reputação. A antiga Garça corresponde ao Palácio da Espada Celestial, a Forja ao Vale dos Mil Elixires e a Lua ao Templo do Corpo Imortal. Você também pode seguir independente.
+- **Pessoas** permite oferecer ervas, buscar mentoria e desafiar seis rivais. Shen organiza um torneio individual com intervalo de dez minutos após a vitória.
+- **Biblioteca** oferece 30 técnicas, 15 manuais, 10 movimentos e cinco artes proibidas. Selecione o espaço e equipe a técnica. A suprema consome 15 de vida. Os bônus novos valem para o modo solo.
+- **Alquimia** usa ervas e calor. Explore para obter novas receitas. O antídoto limpa a toxicidade.
+- **Bestiário** mostra o habitat das 12 espécies. Leve três ervas até a região indicada. Alimente o companheiro para fortalecer seu ataque.
+- **Comércio** inclui talismãs, leilão contra Yan e troca de jade. Os personagens e o comércio são locais.
+- **Arquivo** permite restaurar uma cópia local ou copiar um código para uma nota privada. Importe apenas seu próprio código. A desinstalação apaga a cópia local.
+
+O conteúdo foi testado no Godot com os recursos do APK Jade, servidor de atualização local e clientes de rede locais. A instalação em Android físico desta versão ainda precisa ser confirmada.
 
 ## Descubra sua raiz
 
@@ -40,7 +54,7 @@ A versão 0.5.0 converte os 24 estágios anteriores em 90 camadas pela posição
 
 ## Exploração e combate
 
-Em **Explorar**, use o controle esquerdo e aproxime-se dos pontos de coleta. O diário acompanha nove missões. A oficina permite preparar elixires, estudar o manual de Qi e fortalecer o talismã. Há quatro áreas pequenas, três seitas e um espírito companheiro. A escolha da seita é permanente após a confirmação.
+Em **Explorar**, use o controle esquerdo e aproxime-se dos pontos de coleta. O diário acompanha nove missões. A oficina permite preparar elixires, estudar o manual de Qi e fortalecer o talismã. Há seis regiões, três seitas e 12 espécies de companheiros. A escolha da seita é permanente após a confirmação.
 
 Em **Aparência**, personalize o personagem e arraste para girá-lo. Em **Armas**, escolha entre espada, lança, punhos, sabre, cajado e adagas. A arena rende pedras e proficiência. Mantenha Atacar para encadear golpes. Defenda no momento do impacto e ataque em seguida. Em Ajustes, alterne entre câmera elevada e terceira pessoa.
 
