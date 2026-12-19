@@ -1,34 +1,46 @@
-# Ascensão Celestial · Vale das Lanternas
+# Ascensão Celestial · Raízes espirituais
 
 RPG de cultivação e artes marciais em português para Android ARM64. Alfa de testes com controle por toque.
 
 **[Baixar instalador Android 0.2.0 · 27,8 MB](https://github.com/cauasimoes2019-boop/ascensao-celestial/releases/download/v0.2.0/Ascensao-Celestial-0.2.apk)**
 
-Já tem o jogo? Abra com internet e toque em **Atualizar → Baixar → Fechar jogo**. Abra novamente e confira a versão **0.4.0** em Atualizações. Não desinstale, pois o progresso fica neste dispositivo. O instalador continua em 0.2.0 e recebe o pacote de conteúdo assinado ao atualizar.
+Já tem o jogo? Abra com internet e toque em **Atualizar → Baixar → Fechar jogo**. Abra novamente e confira a versão **0.5.0** em Atualizações. Não desinstale, pois o progresso fica neste dispositivo. O instalador continua em 0.2.0 e recebe o pacote de conteúdo assinado ao atualizar.
 
-![Menu de Ascensão Celestial com personagem e cenário novos](Vale-das-Lanternas.png)
+## Descubra sua raiz
 
-## Novidades da 0.4.0
+Abra **Cultivar → Tocar a pedra**. O personagem já nasceu com a raiz. A pedra revela o resultado e a primeira técnica. Você continua livre para escolher a arma. Quem estava em retiro pode encerrar e absorver o Qi antes da cerimônia.
 
-- **Aparência** permite escolher rosto, penteado, cor do cabelo, traje, pele e porte. Toque em Aproximar para ver o rosto ou arraste o personagem para girá-lo. A mudança é salva no aparelho e não altera os atributos. O visual do adversário é escolhido localmente.
-- O novo esqueleto tem movimentos para caminhar, correr, meditar, defender, esquivar, atacar com seis armas, reagir a impactos, vencer e cair.
-- Em **Explorar**, deslize do lado direito para girar a câmera. Em **Ajustes → Luz**, escolha dia, noite ou o ciclo de seis minutos. O modo econômico limita a 30 FPS e reduz partículas.
-- O vale ganhou novas construções, lanternas, vegetação, água animada e um refúgio com cachoeiras. A iluminação e as sombras são estilizadas para celular.
+![Revelação de uma raiz tripla com fogo, terra e metal](Raizes.png)
 
-![Meditação no Santuário de Jade](Santuario.png)
+A versão 0.5.0 converte os 24 estágios anteriores em 90 camadas pela posição proporcional. A barra de Qi mantém a fração preenchida com arredondamento ao ponto mais próximo. A raiz fica no mesmo salvamento local que guarda a aparência, armas e inventário. Apagar os dados ou desinstalar elimina o personagem. Não há recuperação por conta.
+
+| Raiz | Chance | Absorção inicial |
+| --- | ---: | ---: |
+| Quíntupla | 35% | ×0,80 |
+| Quádrupla | 28% | ×0,90 |
+| Tripla | 20% | ×1,00 |
+| Dupla | 12% | ×1,15 |
+| Pura | 4% | ×1,35 |
+| Mutante | 0,9% | ×1,45 |
+| Celestial | 0,1% | ×1,60 |
+
+**Técnicas → Ver fusões** mostra as combinações possíveis. Água e vento formam gelo. Fogo e terra formam magma. Fogo e vento formam trovão. Madeira e água formam vida. Metal e fogo formam chama metálica. Água, terra, madeira, metal e fogo permitem o caos primordial. Raízes mutantes e celestiais já recebem uma fusão. As demais precisam reunir as afinidades, alcançar Fluxo de Qi, desenvolver Alma 2 e gastar 15 pedras.
 
 ## Como cultivar sem lutar
 
-1. Abra **Cultivar** e escolha **Meditar e circular Qi**. O Qi entra sozinho. Para acelerar, toque quando a luz cruzar o arco dourado.
-2. Para evoluir de portas fechadas, inicie **Retiro isolado**. Pode fechar o jogo. Ao voltar, toque em **Encerrar e absorver**. A energia para de acumular quando o dantian enche ou após oito horas.
-3. Com Qi suficiente, escolha **Avançar estágio** ou **Romper reino**. Firme cada selo no arco dourado. Se errar, espere a próxima volta. Cada um dos oito reinos possui três estágios.
-4. Para treinar sua arma sem adversário, abra **Treinar formas**. Em **Meridianos**, use compreensão ou pedras para desenvolver o personagem.
+1. Em **Meditar e circular Qi**, a energia entra sozinha. Toque no arco dourado para acelerar. O **Retiro isolado** acumula Qi mesmo com o jogo fechado até encher o dantian ou completar oito horas. Ao voltar, toque em **Encerrar e absorver**.
+2. Em **Atributos e treino**, a têmpera usa o ritmo do arco. Na compreensão, identifique a runa correspondente. Na purificação, remova a impureza vermelha. Na formação, toque nos números em ordem. Cada três acertos fortalecem o atributo e rendem pedras. **Treinar formas** aumenta a proficiência da arma.
+3. Abra os canais em **Meridianos** com pedras ou compreensão. Escolha um dos seis manuais e equipe uma técnica. Ambos evoluem com práticas, circulação, passagens e retiros. O manual afeta a absorção de Qi e a técnica modifica o golpe especial em lutas solo.
+4. Encha a barra, toque em **Avançar camada** e firme os selos. São dez reinos com nove camadas cada. Em **Preparar tribulação**, confira os valores exigidos ao final da nona camada. Três erros na mesma tribulação causam um ferimento de 45 segundos. Uma prática completa cura o ferimento. Você preserva o Qi.
+5. A constituição é sorteada separadamente e desperta no terceiro reino ou antes com um fruto e Corpo 2. Após cada cinco coletas de ervas ou uma tribulação vencida, você recebe um fruto. Em **Raiz e linhagem**, use frutos para refinar a raiz ou reconstruir canais. A herança da seita exige o quarto reino e 30 de mérito. A partir do sexto reino, a exploração inclui voo sobre espada.
+
+![Prática de formação na sala do santuário](Formacao.png)
 
 ## Exploração e combate
 
 Em **Explorar**, use o controle esquerdo e aproxime-se dos pontos de coleta. O diário acompanha nove missões. A oficina permite preparar elixires, estudar o manual de Qi e fortalecer o talismã. Há quatro áreas pequenas, três seitas e um espírito companheiro. A escolha da seita é permanente após a confirmação.
 
-Em **Armas**, escolha entre espada, lança, punhos, sabre, cajado e adagas. A arena rende pedras e proficiência. Mantenha Atacar para encadear golpes. Defenda no momento do impacto e ataque em seguida. Em Ajustes, alterne entre câmera elevada e terceira pessoa.
+Em **Aparência**, personalize o personagem e arraste para girá-lo. Em **Armas**, escolha entre espada, lança, punhos, sabre, cajado e adagas. A arena rende pedras e proficiência. Mantenha Atacar para encadear golpes. Defenda no momento do impacto e ataque em seguida. Em Ajustes, alterne entre câmera elevada e terceira pessoa.
 
 ## Multiplayer
 
