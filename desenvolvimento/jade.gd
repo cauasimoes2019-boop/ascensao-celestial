@@ -379,7 +379,7 @@ func panel(h):
 			opts=[["Comprar grau • 5","buy"],["Vender grau • 3","sell"],["Encerrar leilão" if s.end and now()>=s.end else "Lance +2","bid"],["Loja da ordem","trade"],["Clandestino","black"]]
 		6:
 			t="Memória de jade"
-			lines=["Conteúdo ativo • "+Updates.current_name,"0.7.0   /   Praça online, Dao e forja","0.6.0   /   Ordens, técnicas e seis regiões","Esta cópia guarda apenas o personagem offline.","A cópia local é apagada ao desinstalar o jogo."]
+			lines=["Conteúdo ativo • "+g.get_node("/root/Updates").current_name,"0.7.0   /   Praça online, Dao e forja","0.6.0   /   Ordens, técnicas e seis regiões","Esta cópia guarda apenas o personagem offline.","A cópia local é apagada ao desinstalar o jogo."]
 			opts=[["Salvar cópia local","export"],["Confirmar restauração" if confirm else "Restaurar cópia","restore"],["Copiar código","copy"],["Importar código","paste"]]
 	h.txt(t,x,y+153,30,h.CREAM)
 	if page in [1,2,3,4]:

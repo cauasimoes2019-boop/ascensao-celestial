@@ -71,8 +71,11 @@ func pair(c,b):
 func handle(c,m):
 	if not m is Dictionary: return
 	if c.key=="":
+		if m.get("t")=="status":
+			send(c,{"t":"status","count":sessions.size()})
+			return
 		var token=m.get("ticket","")
-		if m.get("t")!="auth" or m.get("v")!=700 or not token is String or token.length()!=64:
+		if m.get("t")!="auth" or m.get("v") not in [700.,800.] or not token is String or token.length()!=64:
 			c.ws.close(1008)
 			return
 		var key=token.sha256_text()
@@ -89,6 +92,7 @@ func handle(c,m):
 		if sessions.has(key) or (not profiles.has_section(key) and profiles.get_sections().size()>=1500):
 			c.ws.close(1008)
 			return
+		c.protocol=int(m.v)
 		c.key=key
 		sessions[key]=1
 		if not login(c):
@@ -122,6 +126,15 @@ func handle(c,m):
 			tops.append([tag,best])
 		send(c,{"t":"ranks","tops":tops,"top":table()})
 	elif m.get("t")=="social":social(c,m)
+	elif m.get("t")=="life" and c.protocol==800 and not c.play and c.room=="":
+		if Time.get_ticks_msec()<c.next_write:return
+		var ix=m.get("i",0.)
+		var op=m.get("op","")
+		if typeof(ix)!=TYPE_FLOAT or not is_finite(ix) or ix<0 or ix>59 or floor(ix)!=ix or not op is String:return
+		c.next_write=Time.get_ticks_msec()+200
+		var p=c.hero.duplicate(true)
+		var notice=preload("res://pilgrim.gd").new().run(p,op,int(ix))
+		if persist(c,p) and notice!="":send(c,{"t":"notice","msg":notice})
 	elif m.get("t")=="action" and not c.play and c.room=="":
 		if Time.get_ticks_msec()>=c.next_write:
 			c.next_write=Time.get_ticks_msec()+150
@@ -290,6 +303,7 @@ func login(c):
 	if p.is_empty():
 		var root=preload("res://cultivation.gd").new().birth()
 		p={"root":root.kind,"elements":root.elements,"level":0,"qi":0,"coin":10,"sect":0,"weapon":0,"rest":0,"karma":0,"wins":0,"forge":0,"ore":0,"boss":0,"dao":[0,0,0,0,0,0,0,0,0,0,0,0,0]}
+	if c.protocol==800:preload("res://pilgrim.gd").new().run(p)
 	if not p.has("sales"):p.sales=[]
 	if not p.has("offer"):p.offer=""
 	if not p.has("mining"):p.mining=0
@@ -310,7 +324,8 @@ func act(c,m):
 	var now=int(Time.get_unix_time_from_system())
 	match m.get("action",""):
 		"rest":
-			if p.rest==0:p.rest=now
+			if p.has("life"):preload("res://pilgrim.gd").new().run(p,"rest")
+			elif p.rest==0:p.rest=now
 			else:
 				p.qi+=clampi(now-p.rest,0,28800)/10
 				p.rest=0
