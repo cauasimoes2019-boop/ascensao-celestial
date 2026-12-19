@@ -1,10 +1,19 @@
-# Ascensão Celestial · Santuário de Jade
+# Ascensão Celestial · Vale das Lanternas
 
 RPG de cultivação e artes marciais em português para Android ARM64. Alfa de testes com controle por toque.
 
 **[Baixar instalador Android 0.2.0 · 27,8 MB](https://github.com/cauasimoes2019-boop/ascensao-celestial/releases/download/v0.2.0/Ascensao-Celestial-0.2.apk)**
 
-Já tem o jogo? Abra com internet e toque em **Atualizar → Baixar → Fechar jogo**. Abra novamente e confira a versão **0.3.1** em Atualizações. Não desinstale, pois o progresso fica neste dispositivo. O instalador continua em 0.2.0 e recebe o pacote de conteúdo assinado ao atualizar.
+Já tem o jogo? Abra com internet e toque em **Atualizar → Baixar → Fechar jogo**. Abra novamente e confira a versão **0.4.0** em Atualizações. Não desinstale, pois o progresso fica neste dispositivo. O instalador continua em 0.2.0 e recebe o pacote de conteúdo assinado ao atualizar.
+
+![Menu de Ascensão Celestial com personagem e cenário novos](Vale-das-Lanternas.png)
+
+## Novidades da 0.4.0
+
+- **Aparência** permite escolher rosto, penteado, cor do cabelo, traje, pele e porte. Toque em Aproximar para ver o rosto ou arraste o personagem para girá-lo. A mudança é salva no aparelho e não altera os atributos. O visual do adversário é escolhido localmente.
+- O novo esqueleto tem movimentos para caminhar, correr, meditar, defender, esquivar, atacar com seis armas, reagir a impactos, vencer e cair.
+- Em **Explorar**, deslize do lado direito para girar a câmera. Em **Ajustes → Luz**, escolha dia, noite ou o ciclo de seis minutos. O modo econômico limita a 30 FPS e reduz partículas.
+- O vale ganhou novas construções, lanternas, vegetação, água animada e um refúgio com cachoeiras. A iluminação e as sombras são estilizadas para celular.
 
 ![Meditação no Santuário de Jade](Santuario.png)
 
