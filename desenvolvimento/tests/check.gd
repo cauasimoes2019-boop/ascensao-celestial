@@ -1,5 +1,8 @@
 extends Node
 func run(g,mode):
+	if mode=="plaza":
+		check_plaza(g)
+		return
 	if mode=="seven":
 		seven(g)
 		return
@@ -431,4 +434,27 @@ func seven(g):
 		assert(a.s.wins[i]==1)
 		g.menu()
 	print("SEVEN PASS")
+	get_tree().quit()
+
+func check_plaza(g):
+	g.change("online")
+	g.online.connect_server("ws://127.0.0.1:8855")
+	while g.online.name_tag=="":await get_tree().process_frame
+	await tap(g,"social/enter")
+	while g.online.avatars.size()<1:await get_tree().process_frame
+	await tap(g,"social/shop")
+	await tap(g,"social/mine")
+	while g.online.hero.ore!=1:await get_tree().process_frame
+	await tap(g,"social/offer")
+	while g.online.hero.offer=="":await get_tree().process_frame
+	await tap(g,"social/right")
+	await RenderingServer.frame_post_draw
+	g.get_viewport().get_texture().get_image().save_png("../city.png")
+	await tap(g,"social/view")
+	await tap(g,"social/leave")
+	assert(g.online.avatars.is_empty() and g.hero.visible)
+	g.menu()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	print("PLAZA PASS")
 	get_tree().quit()

@@ -1,0 +1,441 @@
+extends SceneTree
+const Dojo=preload("res://dojo.gd")
+var listener=TCPServer.new()
+var clients={}
+var sessions={}
+var games=[]
+var lobby={}
+var db=ConfigFile.new()
+var war=ConfigFile.new()
+var interval=0.0
+var uid=0
+
+func _initialize():
+	if FileAccess.file_exists("user://heroes.cfg") and profiles.load("user://heroes.cfg")!=OK:
+		push_error("Arquivo de personagens ilegível. Inicialização cancelada.")
+		quit(1)
+		return
+	db.load("user://ranking.cfg")
+	war.load("user://guerra.cfg")
+	var cloud=OS.get_environment("JADE_DEPLOY")=="railway"
+	var port=int(OS.get_environment("PORT")) if cloud else 8855
+	if cloud and OS.get_environment("RAILWAY_VOLUME_MOUNT_PATH")!="/data":
+		push_error("Volume persistente em /data obrigatório")
+		quit(1)
+		return
+	var err=listener.listen(port,"0.0.0.0" if cloud else "127.0.0.1")
+	if err!=OK: quit(1)
+	print("ARENA READY")
+func send(c,m):
+	if c.ws.get_ready_state()==WebSocketPeer.STATE_OPEN: c.ws.send_text(JSON.stringify(m))
+func table():
+	var keys=Array(db.get_sections())
+	keys.sort_custom(func(a,b): return db.get_value(a,"elo",1000)>db.get_value(b,"elo",1000))
+	var out=[]
+	for i in mini(keys.size(),3):
+		out.append("%s %d"%[keys[i].left(5),db.get_value(keys[i],"elo",1000)])
+	return "   •   ".join(out)
+func pair(c,b):
+	var sim=Dojo.new()
+	sim.start(c.arm,b.arm,false,1,0,0)
+	var match_data={"p":[c,b],"sim":sim,"tick":0.0,"rated":c.mode=="rank","time":0.0}
+	match_data.raid=c.mode=="raid"
+	if match_data.raid:
+		match_data.pool=720
+		match_data.lanes=[]
+		for player in [c,b]:
+			var lane=Dojo.new()
+			lane.start(player.arm,3,true,9,0,0)
+			lane.strength=player.hero.forge*2+player.hero.level/9
+			lane.fighters[0].hp=180
+			lane.fighters[0].maxhp=180
+			lane.beast=true
+			lane.countdown=2.3
+			lane.fighters[1].maxhp=720
+			lane.fighters[1].hp=720
+			match_data.lanes.append(lane)
+	games.append(match_data)
+	for i in 2:
+		var a=match_data.p[i]
+		a.play=true
+		a.room=""
+		if match_data.raid: send(a,{"t":"start","a":a.arm,"b":3,"seat":0,"raid":true})
+		else: send(a,{"t":"start","a":c.arm,"b":b.arm,"seat":i,"raid":false})
+func handle(c,m):
+	if not m is Dictionary: return
+	if c.key=="":
+		var token=m.get("ticket","")
+		if m.get("t")!="auth" or m.get("v")!=700 or not token is String or token.length()!=64:
+			c.ws.close(1008)
+			return
+		var key=token.sha256_text()
+		if sessions.has(key):
+			c.ws.close(1008)
+			return
+		c.key=key
+		sessions[key]=1
+		if not login(c):
+			sessions.erase(key)
+			c.key=""
+			c.ws.close(1011)
+			return
+		c.score=db.get_value(key,"elo",1000)
+		send(c,{"t":"hi","score":c.score,"name":"Jade "+key.left(5),"top":table(),"war":[war.get_value("score","1",0),war.get_value("score","2",0),war.get_value("score","3",0)]})
+	elif m.get("t")=="social":social(c,m)
+	elif m.get("t")=="action" and not c.play and c.room=="":
+		act(c,m)
+	elif m.get("t")=="queue" and not c.play and c.room=="":
+		var kind=m.get("mode")
+		var code=m.get("room","")
+		if kind not in ["rank","friend","raid","duo","trio"] or not code is String: return
+		if kind=="friend" and (code.length()!=5 or not code.is_valid_int()): return
+		if c.hero.rest>0:
+			send(c,{"t":"error","msg":"Encerre o retiro antes de lutar."})
+			return
+		c.sect=c.hero.sect
+		c.mode=kind
+		c.room=kind+code if kind=="friend" else kind
+		c.arm=c.hero.weapon
+		if kind in ["duo","trio"]:
+			team_queue(c,2 if kind=="duo" else 3)
+			return
+		if lobby.has(c.room):
+			var b=lobby[c.room]
+			if teams.has(c.room):teams[c.room].erase(c)
+			lobby.erase(c.room)
+			pair(b,c)
+		else: lobby[c.room]=c
+	elif m.get("t")=="move" and c.play:
+		for k in ["x","y","b"]:
+			if typeof(m.get(k))!=TYPE_FLOAT or not is_finite(m[k]): return
+		c.motion=Vector2(m.x,m.y).limit_length()
+		c.mask=(c.mask&6)|(int(m.b)&15)
+		c.silence=0
+func _process(dt):
+	if listener.is_connection_available() and clients.size()<96:
+		var socket=listener.take_connection()
+		var ws=WebSocketPeer.new()
+		ws.inbound_buffer_size=8192
+		ws.max_queued_packets=48
+		if ws.accept_stream(socket)==OK:
+			uid+=1
+			clients[uid]={"id":uid,"inside":false,"team":0,"x":uid%12,"y":uid%8,"next_chat":0,"next_step":0,"ws":ws,"key":"","score":1000,"room":"","mode":"","sect":0,"play":false,"arm":0,"motion":Vector2.ZERO,"mask":0,"silence":0.0,"idle":0.0,"ping":0.0,"socket":socket,"rate":0.0}
+	for id in clients.keys():
+		var c=clients[id]
+		c.ws.poll()
+		c.idle+=dt
+		c.silence+=dt
+		c.ping+=dt
+		c.rate=maxf(0,c.rate-dt*65)
+		if c.ping>5:
+			send(c,{"t":"ping"})
+			c.ping=0
+		if c.idle>18 or (c.key=="" and c.idle>6) or c.ws.get_ready_state()==WebSocketPeer.STATE_CLOSED:
+			if teams.has(c.room):teams[c.room].erase(c)
+			lobby.erase(c.room)
+			sessions.erase(c.key)
+			c.ws.close()
+			clients.erase(id)
+			continue
+		while c.ws.get_available_packet_count()>0:
+			var packet=c.ws.get_packet()
+			c.rate+=1
+			if packet.size()>512 or c.rate>80:
+				c.ws.close(1008)
+				break
+			c.idle=0
+			handle(c,JSON.parse_string(packet.get_string_from_utf8()))
+	plaza(dt)
+	interval=minf(.25,interval+dt)
+	while interval>=1.0/60:
+		interval-=1.0/60
+		for game in games.duplicate(): advance(game)
+	return false
+func advance(game):
+	if game.has("members"):
+		team_step(game)
+		return
+	if game.raid:
+		raid_step(game)
+		return
+	var s=game.sim
+	for i in 2:
+		var c=game.p[i]
+		if c.ws.get_ready_state()!=WebSocketPeer.STATE_OPEN: s.ended=1-i
+		s.intent[i]=c.motion if c.silence<.35 else Vector2.ZERO
+		s.pressed[i]=c.mask
+		c.mask=(c.mask&9) if c.silence<.16 else 0
+	s.step(1.0/60)
+	if s.clock>=120: s.ended=2
+	game.tick+=1
+	if int(game.tick)%3!=0 and s.ended<0: return
+	var frames=[]
+	for f in s.fighters:
+		var v=f.duplicate()
+		for key in ["dir","drift","p"]: v[key]=[v[key].x,v[key].y]
+		frames.append(v)
+	for i in 2:
+		var c=game.p[i]
+		if s.ended>=0:
+			c.play=false
+			if game.rated and s.ended==i:award(c,false)
+			if game.rated and s.ended!=2:
+				c.score=maxi(0,c.score+(16 if s.ended==i else -16))
+				db.set_value(c.key,"elo",c.score)
+				if s.ended==i and c.sect>0 and c.sect!=game.p[1-i].sect:
+					var faction=str(c.sect)
+					war.set_value("score",faction,war.get_value("score",faction,0)+1)
+					war.save("user://guerra.cfg")
+		send(c,{"t":"state","f":frames,"wait":s.countdown,"end":s.ended,"score":c.score})
+	if s.ended>=0:
+		if game.rated: db.save("user://ranking.cfg")
+		games.erase(game)
+
+func raid_step(game):
+	var connected=true
+	for i in 2:
+		var c=game.p[i]
+		var lane=game.lanes[i]
+		if c.ws.get_ready_state()!=WebSocketPeer.STATE_OPEN: connected=false
+		if lane.fighters[0].hp<=0: continue
+		lane.intent[0]=c.motion if c.silence<.35 else Vector2.ZERO
+		lane.pressed[0]=c.mask
+		c.mask=(c.mask&9) if c.silence<.16 else 0
+		lane.fighters[1].hp=game.pool
+		lane.step(1.0/60)
+		game.pool=lane.fighters[1].hp
+	game.time+=1.0/60
+	game.tick+=1
+	var outcome=-1
+	if game.pool<=0: outcome=0
+	elif not connected or game.time>=122 or (game.lanes[0].fighters[0].hp<=0 and game.lanes[1].fighters[0].hp<=0): outcome=1
+	if int(game.tick)%3!=0 and outcome<0: return
+	for i in 2:
+		var c=game.p[i]
+		var lane=game.lanes[i]
+		lane.fighters[1].hp=game.pool
+		var frames=[]
+		for f in lane.fighters:
+			var frame=f.duplicate()
+			for key in ["dir","drift","p"]: frame[key]=[frame[key].x,frame[key].y]
+			frames.append(frame)
+		if outcome==0:award(c,true)
+		if outcome>=0: c.play=false
+		send(c,{"t":"state","f":frames,"wait":lane.countdown,"end":outcome,"score":c.score,"ally":game.lanes[1-i].fighters[0].hp})
+	if outcome>=0: games.erase(game)
+
+var profiles=ConfigFile.new()
+func persist(c,p):
+	var old=profiles.get_value(c.key,"hero",{})
+	profiles.set_value(c.key,"hero",p)
+	if profiles.save("user://heroes.next")!=OK or DirAccess.open("user://").rename("heroes.next","heroes.cfg")!=OK:
+		profiles.set_value(c.key,"hero",old)
+		send(c,{"t":"error","msg":"Não foi possível salvar no servidor."})
+		return false
+	c.hero=p
+	send(c,{"t":"hero","data":p})
+	return true
+func login(c):
+	var p=profiles.get_value(c.key,"hero",{}).duplicate(true)
+	if p.is_empty():
+		var root=preload("res://cultivation.gd").new().birth()
+		p={"root":root.kind,"elements":root.elements,"level":0,"qi":0,"coin":10,"sect":0,"weapon":0,"rest":0,"karma":0,"wins":0,"forge":0,"ore":0,"boss":0,"dao":[0,0,0,0,0,0,0,0,0,0,0,0,0]}
+	if not p.has("sales"):p.sales=[]
+	if not p.has("offer"):p.offer=""
+	if not p.has("mining"):p.mining=0
+	if not p.has("friends"):p.friends=[]
+	return persist(c,p)
+func award(c,raid_win):
+	var p=c.hero.duplicate(true)
+	p.coin+=25 if raid_win else 5
+	p.ore+=3 if raid_win else 1
+	p.wins+=1
+	p.dao[mini(1,p.weapon)]+=1
+	if raid_win:
+		p.boss+=1
+		p.karma+=1
+	persist(c,p)
+func act(c,m):
+	var p=c.hero.duplicate(true)
+	var now=int(Time.get_unix_time_from_system())
+	match m.get("action",""):
+		"rest":
+			if p.rest==0:p.rest=now
+			else:
+				p.qi+=clampi(now-p.rest,0,28800)/10
+				p.rest=0
+				while p.level<89 and p.qi>=100+p.level*12:
+					p.qi-=100+p.level*12
+					p.level+=1
+		"weapon":p.weapon=(p.weapon+1)%6
+		"forge":
+			if p.coin<5 or p.ore<2 or p.forge>=10:return
+			p.coin-=5
+			p.ore-=2
+			p.forge+=1
+		"join":
+			if p.sect!=0 or m.get("id") not in [1.,2.,3.]:return
+			p.sect=int(m.id)
+		_:return
+	persist(c,p)
+
+var sync=0.
+func plaza(dt):
+	sync+=dt
+	if sync<.2:return
+	sync=0.
+	var rows=[]
+	for c in clients.values():
+		if not c.get("inside",false) or c.play:continue
+		rows.append([c.id,c.key.left(5),c.x,c.y,c.hero.level,c.hero.sect,c.team,c.score,c.hero.weapon,c.hero.offer])
+	for c in clients.values():
+		if c.get("inside",false) and not c.play:send(c,{"t":"plaza","list":rows,"id":c.id})
+func social(c,m):
+	if c.play or c.room!="":return
+	var op=m.get("op","")
+	if op=="enter":
+		c.inside=true
+		return
+	if not c.inside:return
+	var target=clients.get(int(m.to)) if typeof(m.get("to"))==TYPE_FLOAT else null
+	if target!=null and (not target.inside or target.play):target=null
+	match op:
+		"mine","offer","buy":market(c,target,op,m)
+		"leave":
+			c.inside=false
+			c.team=0
+		"walk":
+			if Time.get_ticks_msec()<c.next_step:return
+			c.next_step=Time.get_ticks_msec()+140
+			match m.get("dir",""):
+				"up":c.y=maxi(0,c.y-1)
+				"down":c.y=mini(7,c.y+1)
+				"left":c.x=maxi(0,c.x-1)
+				"right":c.x=mini(11,c.x+1)
+		"group":
+			if c.team:
+				c.team=0
+				return
+			if target==null or target==c:return
+			var group=target.team if target.team else target.id
+			var size=0
+			for peer in clients.values():
+				if peer.team==group:size+=1
+			if size>=4:return
+			c.team=group
+			target.team=group
+		"friend":
+			if target==null or target==c:return
+			var p=c.hero.duplicate(true)
+			var tag=target.key.left(5)
+			if tag in p.friends:p.friends.erase(tag)
+			elif p.friends.size()<32:p.friends.append(tag)
+			persist(c,p)
+		"chat":
+			var msg=m.get("text","")
+			if not msg is String or msg.is_empty() or msg.length()>72 or Time.get_ticks_msec()<c.next_chat:return
+			c.next_chat=Time.get_ticks_msec()+1200
+			var mode=m.get("channel","")
+			for peer in clients.values():
+				if not peer.inside or peer.play:continue
+				match mode:
+					"Global":pass
+					"Região":
+						if c.x/6!=peer.x/6:continue
+					"Seita":
+						if not c.hero.sect or peer.hero.sect!=c.hero.sect:continue
+					"Grupo":
+						if not c.team or c.team!=peer.team:continue
+					"Privado":
+						if target==null or peer.id not in [target.id,c.id]:continue
+					_:continue
+				send(peer,{"t":"chat","line":"["+mode+"] "+c.key.left(5)+" • "+msg.strip_escapes()})
+
+func market(c,target,op,m):
+	var p=c.hero.duplicate(true)
+	if op=="mine":
+		var now=int(Time.get_unix_time_from_system())
+		if now<p.mining or p.rest:return
+		p.mining=now+90
+		p.ore+=1
+		persist(c,p)
+	elif op=="offer":
+		if p.offer!="":
+			p.ore+=1
+			p.offer=""
+		elif p.ore>0:
+			p.ore-=1
+			p.offer=Crypto.new().generate_random_bytes(12).hex_encode()
+		else:return
+		persist(c,p)
+	elif op=="buy" and target!=null and target.id!=c.id:
+		var seller=target.hero.duplicate(true)
+		if p.coin<4 or seller.offer=="" or seller.offer!=m.get("offer"):return
+		p.coin-=4
+		p.ore+=1
+		seller.coin+=3
+		seller.offer=""
+		p.sales.push_front("Compra • 1 minério por 4 pedras")
+		seller.sales.push_front("Venda • +3 pedras após taxa")
+		if p.sales.size()>12:p.sales.pop_back()
+		if seller.sales.size()>12:seller.sales.pop_back()
+		profiles.set_value(target.key,"hero",seller)
+		if persist(c,p):
+			target.hero=seller
+			send(target,{"t":"hero","data":seller})
+		else:profiles.set_value(target.key,"hero",target.hero)
+
+var teams={}
+func team_queue(c,size):
+	var key="squad"+str(size)
+	c.room=key
+	if not teams.has(key):teams[key]=[]
+	var line=teams[key]
+	line.append(c)
+	if line.size()<size*2:return
+	var match_data={"members":line,"lanes":[],"tick":0,"size_each":size}
+	for i in size:
+		var sim=Dojo.new()
+		var a=line[i]
+		var b=line[i+size]
+		sim.start(a.arm,b.arm,false,1,0,0)
+		match_data.lanes.append(sim)
+		for peer in [a,b]:
+			peer.play=true
+			peer.room=""
+			send(peer,{"t":"start","a":a.arm,"b":b.arm,"seat":0 if peer.id==a.id else 1,"raid":false})
+	teams.erase(key)
+	games.append(match_data)
+func team_step(game):
+	var n=game.size_each
+	var score=[0,0]
+	var done=true
+	game.tick+=1
+	for i in n:
+		var s=game.lanes[i]
+		if s.ended<0:
+			for k in 2:
+				var c=game.members[i+k*n]
+				if c.ws.get_ready_state()!=WebSocketPeer.STATE_OPEN:s.ended=1-k
+				s.intent[k]=c.motion if c.silence<.35 else Vector2.ZERO
+				s.pressed[k]=c.mask
+				c.mask=(c.mask&9) if c.silence<.16 else 0
+			s.step(1./60)
+			if s.clock>=100:s.ended=2
+		if s.ended<0:done=false
+		elif s.ended<2:score[s.ended]+=1
+	if game.tick%4!=0 and not done:return
+	var result=-1
+	if done:result=2 if score[0]==score[1] else int(score[1]>score[0])
+	for i in n:
+		var s=game.lanes[i]
+		var frames=[]
+		for fighter in s.fighters:
+			var frame=fighter.duplicate()
+			for k in ["p","drift","dir"]:frame[k]=[frame[k].x,frame[k].y]
+			frames.append(frame)
+		for k in 2:
+			var c=game.members[i+k*n]
+			if done:c.play=false
+			send(c,{"t":"state","f":frames,"wait":s.countdown,"end":result,"score":c.score,"team":score,"waiting":s.ended>=0})
+	if done:games.erase(game)

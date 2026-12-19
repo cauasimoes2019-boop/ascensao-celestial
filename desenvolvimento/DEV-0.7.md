@@ -19,6 +19,6 @@ O último teste exige Python com websockets e o executável godot no PATH. Ele i
 
 ## Escopo desta etapa
 
-- O servidor controla raiz, arma, retiro, seita, forja e recompensas. A praça é uma grade 2D com grupos, contatos e chat. Não envie dados pessoais pelo chat de teste.
+- O servidor controla raiz, arma, retiro, seita, forja e recompensas. A praça 3D tem mapa tático, grupos, contatos, chat e mercado com reserva de minério. As equipes de 2 e 3 competem em duelos paralelos com placar agregado. Não envie dados pessoais pelo chat de teste.
 - No modo solo há 13 Daos, dez espaços de forja, karma, clima e seis arenas de chefes. Os chefes reutilizam modelos. As masmorras ainda são confrontos individuais.
-- Faltam recuperação de conta, hospedagem persistente, controles de abuso, economia entre jogadores, PvP ampliado, mundo 3D compartilhado, novas animações, modelos e validação física em Android. Não promover esta revisão ao canal Jade.
+- Faltam recuperação de conta, hospedagem persistente, controles de abuso, melhorias na economia e no PvP, exploração 3D além da praça, novas animações, modelos e validação física em Android. Não promover esta revisão ao canal Jade.

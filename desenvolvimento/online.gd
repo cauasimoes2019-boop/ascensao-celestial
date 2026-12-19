@@ -1,6 +1,8 @@
 extends Node
 const VERSION=700
 var hero={}
+var team=[]
+var waiting=false
 var ws=WebSocketPeer.new()
 var g
 var endpoint=""
@@ -56,6 +58,8 @@ func send(m):
 		ws.send_text(JSON.stringify(m))
 func enqueue(mode,code=""):
 	league=mode
+	team=[]
+	waiting=false
 	send({"t":"queue","mode":mode,"room":code})
 	queue=true
 	status="Procurando rival…" if code=="" else "Aguardando na sala "+code
@@ -103,6 +107,8 @@ func _process(dt):
 			"state":
 				if g.scene!="fight": continue
 				g.sim.countdown=m.wait
+				team=m.get("team",[])
+				waiting=m.get("waiting",false)
 				ally=int(m.get("ally",0))
 				for i in 2:
 					var f=g.sim.fighters[i]
@@ -125,6 +131,12 @@ var selected=0
 var channel=0
 const CHANNELS=["Global","Região","Seita","Grupo","Privado"]
 func social(op,field):
+	if op=="shop":
+		shop=not shop
+		return
+	if op=="view":
+		overview=not overview
+		return
 	if op=="channel":
 		channel=(channel+1)%5
 		return
@@ -133,25 +145,44 @@ func social(op,field):
 		return
 	if op=="enter":g.change("plaza")
 	if op=="leave":g.change("online")
-	send({"t":"social","op":"walk" if op in ["up","down","left","right"] else op,"dir":op,"channel":CHANNELS[channel],"text":field.text if op=="chat" else "","to":selected})
+	send({"t":"social","op":"walk" if op in ["up","down","left","right"] else op,"dir":op,"channel":CHANNELS[channel],"text":field.text if op=="chat" else "","to":selected,"offer":offer_id})
 	if op=="chat":field.clear()
 func plaza(h,field):
 	var x=h.w*.5-560
 	var y=h.h*.5-327
-	h.box(Rect2(x-16,y,1152,657),Color("0b2330f9"),h.GOLD)
+	h.box(Rect2(x+576,y,560,657),Color("0b2330f9"),h.GOLD)
+	h.box(Rect2(x,y,576,72),Color("0b2330ed"))
+	h.button(Rect2(x+412,y+9,150,54),"Ver 3D" if overview else "Mapa","social/view",false,20)
+	h.box(Rect2(x,y+445,576,212),Color("0b2330ed"))
 	h.txt("Praça dos cultivadores",x+20,y+56,31,h.GOLD)
 	h.button(Rect2(x+943,y+12,155,56),"Voltar","social/leave",false,20)
-	for i in 96:
+	for i in (96 if overview else 0):
 		h.box(Rect2(x+18+(i%12)*46,y+88+(i/12)*44,44,42),Color("163936" if i%12<6 else "253a52"))
+	offer_id=""
 	var desc="Toque em outro cultivador"
 	for a in people:
 		var rect=Rect2(x+18+a[2]*46,y+88+a[3]*44,44,42)
+		if not overview:
+			if not avatars.has(int(a[0])):continue
+			rect.position=g.camera.unproject_position(avatars[int(a[0])].position+Vector3.UP*1.28)-Vector2(21,21)
 		h.button(rect,"Eu" if a[0]==local_id else str(int(a[0])), "social/select"+str(int(a[0])),a[0]==selected or a[0]==local_id,16)
+		if a[0]==selected:offer_id=a[9]
 		if a[0]==selected:desc="%s • Camada %d • Grupo %d • %d pts"%[a[1],a[4]+1,a[6],a[7]]
 	h.txt(desc,x+20,y+481,20,h.JADE)
 	for i in 4:h.button(Rect2(x+20+i*135,y+504,124,58),["←","↑","↓","→"][i],"social/"+["left","up","down","right"][i])
 	h.button(Rect2(x+20,y+577,255,54),"Entrar / sair do grupo","social/group",false,19)
 	h.button(Rect2(x+285,y+577,270,54),"Alternar amizade","social/friend",false,19)
+	h.button(Rect2(x+599,y+12,285,56),"Conversas" if shop else "Mercado de minério","social/shop",false,19)
+	field.visible=not shop
+	if shop:
+		h.txt("Pedras %d   /   Minérios %d"%[hero.coin,hero.ore],x+600,y+124,23,h.GOLD)
+		h.button(Rect2(x+600,y+152,490,56),"Extrair minério • intervalo de 90 s","social/mine",false,20)
+		h.button(Rect2(x+600,y+222,490,56),"Cancelar venda" if hero.offer!="" else "Vender 1 minério • receber 3 pedras","social/offer",false,20)
+		if offer_id!="" and selected!=local_id:h.button(Rect2(x+600,y+299,490,60),"Comprar do selecionado • 4 pedras","social/buy",true,20)
+		else:h.txt("Selecione um vendedor na praça.",x+600,y+335,20,h.JADE)
+		h.txt("Vendedores • "+", ".join(people.filter(func(a):return a[9]!="").map(func(a):return str(int(a[0])))).left(31),x+600,y+392,20,h.CREAM)
+		for i in mini(5,hero.sales.size()):h.txt(hero.sales[i],x+600,y+444+39*i,19,h.FAINT)
+		return
 	h.txt("Amigos • "+", ".join(hero.friends).left(37),x+600,y+111,19,h.GOLD)
 	for i in messages.size():
 		var t=messages[i]
@@ -160,3 +191,39 @@ func plaza(h,field):
 	field.size=Vector2(492,61)
 	h.button(Rect2(x+600,y+577,221,54),CHANNELS[channel],"social/channel",false,20)
 	h.button(Rect2(x+840,y+577,252,54),"Enviar","social/chat",true,20)
+
+var avatars={}
+var overview=false
+var shop=false
+var offer_id=""
+func clear_world():
+	for pawn in avatars.values():pawn.queue_free()
+	avatars.clear()
+func world(dt):
+	g.hero.hide()
+	g.camera.position=Vector3(3.2,9.5,11)
+	g.camera.fov=43
+	g.camera.look_at(Vector3(3.2,0,0))
+	var seen={}
+	for row in people:
+		var id=int(row[0])
+		if seen.size()>=12 and id!=local_id:continue
+		seen[id]=true
+		var pos=Vector3((row[2]-5.5)*.78,0,(row[3]-3.5)*.82)
+		if not avatars.has(id):
+			var actor=preload("res://warrior.gd").new()
+			actor.make(g,false)
+			actor.customize(id%2,id%3,id%4,int(row[5]),id%4,0)
+			actor.equip(int(row[8]))
+			actor.position=pos
+			actor.scale=Vector3.ONE*.62
+			avatars[id]=actor
+		var a=avatars[id]
+		var delta=pos-a.position
+		if delta.length()>.02:a.rotation.y=atan2(delta.x,delta.z)
+		a.position=a.position.move_toward(pos,dt*4.5)
+		a.pose(g.time,1. if delta.length()>.03 else 0.,0,0,0)
+	for id in avatars.keys():
+		if not seen.has(id):
+			avatars[id].queue_free()
+			avatars.erase(id)

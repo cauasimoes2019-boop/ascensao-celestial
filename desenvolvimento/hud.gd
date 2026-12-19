@@ -185,6 +185,8 @@ func battle():
 	if me.guard>0: box(Rect2(166,137,254*me.guard/100,10),GOLD)
 	if sim.solo or sim.beast:
 		box(Rect2(w*.5-129,100,258,42),Color("0d202fee"))
+	if game.online.active and game.online.team.size()==2:
+		txt(("Aguardando • " if game.online.waiting else "Equipe • ")+"%d × %d"%game.online.team,w*.5,128,19,GOLD,true)
 	if game.online.league=="raid":
 		txt("Aliado  %d / 180"%game.online.ally,w*.5,128,21,JADE,true)
 	elif sim.solo:
@@ -392,6 +394,10 @@ func navigate(id):
 		return
 	if id.begins_with("net/"):
 		var op=id.substr(4)
+		if op in ["duo","trio"]:
+			game.change("online")
+			game.online.enqueue(op)
+			return
 		if op=="profile":game.change("profile")
 		elif op=="lobby":game.change("online")
 		elif op.begins_with("join"):game.online.send({"t":"action","action":"join","id":int(op.right(1))})
@@ -489,7 +495,7 @@ func panel(x,y):
 		if a.sect:txt(p.SECTS[int(a.sect)],x,y+461,24,GOLD)
 		else:
 			for i in 3:button(Rect2(x+i*168,y+425,160,59),["Espada","Elixires","Corpo"][i],"net/join"+str(i+1),false,20)
-		txt("Vitórias %d   •   Karma %d   •   Chefes %d"%[a.wins,a.karma,a.boss],x,y+546,21,JADE)
+		pair(x,y+516,"Equipe 2 × 2","net/duo","Equipe 3 × 3","net/trio")
 		row(x,y+610,"Voltar à arena","net/lobby")
 		return
 	if scene in ["roots","ceremony","practice","training","threshold","arts","books","log","bag"]:
@@ -588,7 +594,7 @@ func panel(x,y):
 			row(x,y+246,"Guardião   •   Desafio %d/9"%game.wave,"solo",true)
 			row(x,y+332,"Caçar fera   •   "+p.MAPS[d.map],"monster")
 			row(x,y+417,"Escolher arma","go/arms")
-			txt("Vitórias %d   •   Feras vencidas %d"%[d.wins,d.raid],x,y+553,22,GOLD)
+			pair(x,y+516,"Equipe 2 × 2","net/duo","Equipe 3 × 3","net/trio")
 		"multi":
 			txt("Atributos iguais para os dois jogadores.",x,y+210,22,FAINT)
 			row(x,y+255,"Duelo na mesma rede Wi-Fi","lan",true)

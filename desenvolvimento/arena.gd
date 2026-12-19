@@ -125,6 +125,9 @@ func save_progress():
 	else: path.say("Erro ao gravar progresso")
 
 func change(next):
+	if scene=="plaza" and next!=scene:
+		online.clear_world()
+		hero.show()
 	land.visible=next=="world"
 	sanctuary.visible=next in ["breath","retreat","rite","ascended","practice","forms","sanctuary"]
 	terrace.visible=not land.visible and not sanctuary.visible
@@ -254,6 +257,9 @@ func _process(dt):
 	scape.tick(dt)
 	hero.grade=level
 	shrine.tick(self)
+	if scene=="plaza":
+		online.world(dt)
+		return
 	if scene=="world":
 		land.tick(self,dt)
 		scape.avoid(land,hero.position,camera.position)
