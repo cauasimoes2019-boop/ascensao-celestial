@@ -23,5 +23,11 @@ func _initialize():
 	for action in "daily gather brew elixir buy sell donate book quest insight path0 path1 path2 style travel art manual blood purify legacy rebuild forge up focus help gift mentor catch feed jbrew use trade mission promote pot hot cold slot black equip look train meditate".split(" "):
 		Model.new().run(p,action,0,60000)
 	assert(p.level==89 and p.life.soul.gift==1)
+	p.qi=0
+	p.coin=1000
+	Model.new().run(p,"rest",4,60001)
+	assert(p.rest==60001 and p.retreat_mode==4 and p.coin==900)
+	Model.new().run(p,"rest",0,60006)
+	assert(p.rest==0 and p.retreat_mode==0 and p.qi>0)
 	print("LIFE PASS")
 	quit()

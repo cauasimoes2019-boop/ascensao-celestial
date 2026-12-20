@@ -1,0 +1,46 @@
+name: Compilar APK Jade Nova
+on:
+  push:
+    branches: ['dev/0.8.0']
+    paths: ['desenvolvimento/**', '.github/workflows/compilar-jade-nova.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Instalar Godot e templates oficiais
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.local/share/godot/export_templates/4.8.stable ~/.config/godot
+          curl -fLsS --retry 3 https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip -o /tmp/editor.zip
+          unzip -p /tmp/editor.zip Godot_v4.8-stable_linux.x86_64 >/tmp/godot
+          echo '282e94c68452b889e85f8ce42bc08ddc3bab8fce0633c567ddd4856c02e1942a  /tmp/godot' | sha256sum -c
+          chmod +x /tmp/godot
+          curl -fLsS --retry 3 https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_export_templates.tpz -o /tmp/templates.tpz
+          unzip -p /tmp/templates.tpz templates/android_release.apk > ~/.local/share/godot/export_templates/4.8.stable/android_release.apk
+          printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\n' "$ANDROID_HOME" "$JAVA_HOME" > ~/.config/godot/editor_settings-4.8.tres
+      - name: Importar e exportar conteúdo
+        run: |
+          set -euo pipefail
+          mkdir -p artefatos
+          /tmp/godot --headless --path desenvolvimento --editor --import --quit 2>&1 | tee /tmp/importacao.log
+          ! grep -qE 'SCRIPT ERROR|Parse Error' /tmp/importacao.log
+          /tmp/godot --headless --path desenvolvimento --export-release Android "$PWD/artefatos/jade-nova-unsigned.apk" 2>&1 | tee /tmp/exportacao.log
+          test -s artefatos/jade-nova-unsigned.apk
+          ! grep -qE 'SCRIPT ERROR|Parse Error|Export failed' /tmp/exportacao.log
+          /tmp/godot --headless --path desenvolvimento --export-pack Android "$PWD/artefatos/jade-800.pck"
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          "$tools/aapt" dump badging artefatos/jade-nova-unsigned.apk | tee /tmp/badging.log
+          grep -q 'br.celestial.mirante.jade.nova' /tmp/badging.log
+          zip -j artefatos/android-sign-tools.zip "$tools/lib/apksigner.jar" "$tools/zipalign"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jade-nova-unsigned
+          path: artefatos/
+          retention-days: 7

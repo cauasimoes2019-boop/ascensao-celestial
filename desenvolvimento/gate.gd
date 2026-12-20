@@ -1,7 +1,8 @@
 extends RefCounted
 const TALENT=["Coração da Espada","Olhos Celestiais","Alma da Alquimia","Corpo de Ferro","Elo das Feras","Memória Ancestral","Boa Fortuna","Espírito Sereno","Filho do Trovão","Compreensão"]
 const TABS=["Cultivo","Treino","Oficina","Jornada","Técnicas","Alquimia","Feras","Equipamento","Dao","Seita","Pessoas","Aparência","Linhagem","Biblioteca","Grandes seitas","Construções","Territórios","Mercado","Extrato"]
-const COUNT=[1,4,1,6,12,3,12,10,13,1,6,6,1,60,1,12,8,9,12]
+const Retreat=preload("res://pilgrim.gd")
+const COUNT=[5,4,1,6,12,3,12,10,13,1,6,6,1,60,1,12,8,9,12]
 var open=false
 var order={}
 const Bazaar=preload("res://bazaar.gd")
@@ -137,8 +138,8 @@ func panel(h,x,y):
 	match page:
 		0:
 			label="Raiz "+g.dao.ROOT[int(a.root)]+"   •   "+g.dao.BODY[int(s.body)]
-			hint=TALENT[int(a.talent)]+"   •   "+("Em retiro" if a.rest else "Cultivo passivo")
-			actions=["Meditar","meditate","Sair do retiro" if a.rest else "Retiro","rest","Colher","gather","Jardim diário","daily","Avançar","advance","Atualizar Qi","sync"]
+			hint=Retreat.RETREAT_NAMES[int(a.get("retreat_mode",0))]+" • Em retiro" if a.rest else "%s • ×%.1f • %d pedras"%[Retreat.RETREAT_NAMES[pick],Retreat.RETREAT_MULT[pick],Retreat.RETREAT_COST[pick]]
+			actions=["Meditar","meditate","Sair do retiro" if a.rest else "Iniciar retiro","rest","Colher","gather","Jardim diário","daily","Avançar","advance","Atualizar Qi","sync"]
 			if int(a.level)%9==8 and a.level<89 and a.qi>=a.cap and not a.rest:
 				hint="Selo %d  •  %d/3  •  Canais %d/%d"%[a.get("mark",0)+1,a.ritual,d.paths[0]+d.paths[1]+d.paths[2],a.need]
 				actions=["Selo 1","seal0","Selo 2","seal1","Selo 3","seal2","Atualizar Qi","sync"]

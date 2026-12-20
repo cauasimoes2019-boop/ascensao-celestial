@@ -7,7 +7,7 @@ func run(g,mode):
 		await u.req.request_completed
 		print("OFFER ",u.state," ",u.message)
 		assert(u.state=="available")
-		assert(u.verified(u.envelope.replace("0.7.0","0.2.3")).is_empty())
+		assert(u.verified(u.envelope.replace("0.8.1","0.2.3")).is_empty())
 		u.state="downloading"
 		u.complete(HTTPRequest.RESULT_SUCCESS,200,[],PackedByteArray([1,2,3]))
 		assert(u.state=="error" and not FileAccess.file_exists(u.path(0)))
@@ -18,7 +18,7 @@ func run(g,mode):
 		print("DOWNLOAD PASS ",u.state)
 	elif mode=="reload":
 		u.activate()
-		assert(u.current==700)
+		assert(u.current==801)
 		print("LOAD PASS ",u.current_name)
 		u.confirm_start()
 	elif mode=="public":
@@ -31,7 +31,7 @@ func run(g,mode):
 			print("ONLINE PACK ",u.state)
 	elif mode=="damaged":
 		u.activate()
-		assert(u.current==501 and u.state=="fallback")
+		assert(u.current==800 and u.state=="fallback")
 		print("RECOVERY PASS")
 	elif mode=="panel":
 		g.change("updates")

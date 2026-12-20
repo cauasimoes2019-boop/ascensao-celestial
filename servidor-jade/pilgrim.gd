@@ -1,5 +1,9 @@
 extends RefCounted
 # Transação de uma única conta. Somente o servidor cria ou altera a ficha.
+const RETREAT_NAMES=["Comum","Meditação profunda","Isolamento perfeito","Formação espiritual","Retiro sagrado"]
+const RETREAT_MULT=[1.,1.5,2.,2.5,4.]
+const RETREAT_REQ=[0,9,18,36,54]
+const RETREAT_COST=[0,5,15,40,100]
 var path=preload("res://path.gd").new()
 var dao=preload("res://cultivation.gd").new()
 var jade=preload("res://jade.gd").new()
@@ -55,7 +59,8 @@ func run(p,op="",i=0,now=int(Time.get_unix_time_from_system())):
 	journey.s.xp=p.dao
 	journey.s.karma=p.karma
 	qi=p.qi
-	var rate=path.retreat_rate()*(1.0 if p.rest else .25)*(1.1 if p.talent==7 else 1.)
+	p.retreat_mode=clampi(int(p.get("retreat_mode",0)),0,4) if p.rest else 0
+	var rate=path.retreat_rate()*(RETREAT_MULT[p.retreat_mode] if p.rest else .25)*(1.1 if p.talent==7 else 1.)
 	var gain=clampi(now-p.since,0,43200)*rate+p.carry
 	p.carry=gain-floor(gain)
 	p.since=now
@@ -65,7 +70,15 @@ func run(p,op="",i=0,now=int(Time.get_unix_time_from_system())):
 		if p.rest:
 			d.retired+=1
 			p.rest=0
-		elif qi<path.cap():p.rest=now
+			p.retreat_mode=0
+		elif i<0 or i>=RETREAT_NAMES.size():path.say("Retiro inválido")
+		elif p.level<RETREAT_REQ[i]:path.say("Reino insuficiente")
+		elif d.coin<RETREAT_COST[i]:path.say("Pedras insuficientes")
+		elif qi<path.cap():
+			d.coin-=RETREAT_COST[i]
+			p.rest=now
+			p.retreat_mode=i
+			path.say(RETREAT_NAMES[i]+" iniciado")
 		else:path.say("Qi cheio • faça a travessia")
 	elif op=="advance":
 		if path.peak():path.say("Imortalidade plena")
