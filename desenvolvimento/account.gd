@@ -30,8 +30,9 @@ func draw(h,x,y):
 			f.show()
 		h.pair(x,y+367,"Cadastrar","email/signup","Vincular perfil","email/link",true)
 		h.pair(x,y+445,"Recuperar perfil","email/login","Redefinir senha","email/reset")
-		h.txt(note.left(48),x,y+553,19,h.JADE)
-		h.txt(note.substr(48,48),x,y+579,19,h.JADE)
+		h.button(Rect2(x,y+520,502,38),"Reenviar confirmação de e-mail","email/resend",false,18)
+		h.txt(note.left(48),x,y+580,18,h.JADE)
+		h.txt(note.substr(48,48),x,y+600,18,h.JADE)
 	if o.status!="Conectado" and o.status!="":h.txt(o.status,x,y+606,18,h.GOLD)
 	h.pair(x,y+619,"Voltar","net/lobby","Gerar chave","backup_online")
 func post(o,method,payload):
@@ -69,12 +70,12 @@ func act(o,op):
 		data.password=password.text
 		data.returnSecureToken=true
 	password.clear()
-	var result=await post(o,{"signup":"signUp","link":"signInWithPassword","login":"signInWithPassword","reset":"sendOobCode"}[op],data)
+	var result=await post(o,{"signup":"signUp","link":"signInWithPassword","login":"signInWithPassword","reset":"sendOobCode","resend":"signInWithPassword"}[op],data)
 	data.clear()
 	if o.ws==session and o.active and o.g.scene=="account":
 		if op=="reset":note="Confira sua caixa de entrada se o endereço estiver cadastrado."
 		elif not result.has("idToken"):note="Não foi possível autenticar. Confira os dados."
-		elif op=="signup" or (op=="link" and not result.get("registered",true)):
+		elif op in ["signup","resend"]:
 			var sent=await post(o,"sendOobCode",{"requestType":"VERIFY_EMAIL","idToken":result.idToken})
 			note="Confirme o e-mail e depois use Vincular perfil." if sent.has("email") else "Falha no envio. Tente novamente."
 		else:

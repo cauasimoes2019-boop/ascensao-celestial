@@ -17,5 +17,11 @@ func _initialize():
 	assert(Identity.resolve(db,"A","other",true)=="")
 	assert(Identity.resolve(db,"B",uid,false)=="A")
 	assert(Identity.resolve(db,"B","unknown",false)=="")
+	var payload=Marshalls.utf8_to_base64(JSON.stringify({"aud":"jade-test","iss":"https://securetoken.google.com/jade-test"})).replace("=","").replace("+","-").replace("/","_")
+	var token="header."+payload+".signature"
+	assert(Identity.belongs(token,"jade-test"))
+	assert(not Identity.belongs(token,"other-project"))
+	assert(not Identity.belongs("bad","jade-test"))
+	assert(not Identity.belongs(token,""))
 	print("IDENTITY LOGIC PASS")
 	quit()

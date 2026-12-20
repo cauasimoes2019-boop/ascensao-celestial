@@ -105,7 +105,7 @@ func handle(c,m):
 			c.ws.close(1011)
 			return
 		c.score=db.get_value(key,"elo",1000)
-		send(c,{"t":"hi","api":api if c.protocol==800 else "","linked":profiles.has_section_key(key,"uid"),"score":c.score,"name":display(key),"top":table(),"war":[war.get_value("score","1",0),war.get_value("score","2",0),war.get_value("score","3",0)]})
+		send(c,{"t":"hi","api":api if c.protocol==800 and identity_project!="" else "","linked":profiles.has_section_key(key,"uid"),"score":c.score,"name":display(key),"top":table(),"war":[war.get_value("score","1",0),war.get_value("score","2",0),war.get_value("score","3",0)]})
 	elif m.get("t")=="identity" and c.protocol==800:identify(c,m)
 	elif m.get("t")=="backup" and not c.play and c.room=="":
 		if Time.get_ticks_msec()<c.next_write:return
@@ -791,14 +791,18 @@ func bazaar(c,m):
 
 const Identity=preload("res://identity.gd")
 var api=OS.get_environment("JADE_FIREBASE_WEB_KEY")
+var identity_project=OS.get_environment("JADE_FIREBASE_PROJECT")
 func identify(c,m):
 	if c.get("checking",false) or c.play or c.inside or c.room!="":return
-	if api=="" or Time.get_ticks_msec()<c.get("next_id",0):
+	if api=="" or identity_project=="" or Time.get_ticks_msec()<c.get("next_id",0):
 		send(c,{"t":"notice","msg":"Tente novamente em alguns segundos."})
 		return
 	var token=m.get("token","")
 	if not token is String or token.length()>5000 or not m.get("link") is bool:return
 	c.next_id=Time.get_ticks_msec()+4000
+	if not Identity.belongs(token,identity_project):
+		send(c,{"t":"identity","msg":"Credencial inválida para este projeto."})
+		return
 	c.checking=true
 	var req=HTTPRequest.new()
 	root.add_child(req)
@@ -822,7 +826,9 @@ func identify(c,m):
 		profiles.set_value(owner,"uid",external)
 		if persist(c,c.hero):
 			send(c,{"t":"identity","linked":true,"msg":"Personagem vinculado."})
-		elif old=="":profiles.erase_section_key(owner,"uid")
+		else:
+			if old=="":profiles.erase_section_key(owner,"uid")
+			else:profiles.set_value(owner,"uid",old)
 		return
 	var device=Crypto.new().generate_random_bytes(32).hex_encode()
 	var prior=profiles.get_value(owner,"device","")
