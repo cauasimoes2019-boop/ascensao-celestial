@@ -35,6 +35,14 @@ func make(host,i,evolution,rare):
 			geo.beam(head+Vector3(side*.11,.09,0),head+Vector3(side*.18,.33,-.04),.079,.005,fur)
 			if i==5:
 				for k in 6:geo.rock(Vector3(side*.205,.39+.035*(k%2),.17-k*.07),Vector3.ONE*.037,"3f302b")
+	if i==2 and rare:
+		geo.rock(Vector3(0,.47,.19),Vector3(.31,.32,.32),"e2eff5",9)
+		geo.rock(head+Vector3(0,-.038,.263),Vector3(.064,.048,.048),"0e2135",7)
+		for s in [-1,1]:
+			for k in 5:
+				var start=Vector3(.14*s,.6-.053*k,.25)
+				geo.beam(start,start+Vector3(s*(.12+.021*k),.17-.061*k,-.25),.108,.003,"75a7c9" if k%2 else "f2f2dd",5)
+			geo.beam(head+Vector3(.074*s,.095,.04),head+Vector3(.175*s,.29,.003),.066,.004,"43788b",4)
 	geo.rock(head,Vector3(.188,.177,.185),fur,9)
 	for side in [-1,1]:
 		geo.rock(head+Vector3(.125*side,.01,.14),Vector3.ONE*.034,tip)
@@ -42,7 +50,7 @@ func make(host,i,evolution,rare):
 			var horn=head+Vector3(.1*side,.095,-.08)
 			geo.beam(horn,horn+Vector3(.21*side,.42,-.1),.049,.004,"ffca63")
 			geo.beam(horn+Vector3(.1*side,.2,-.05),horn+Vector3(.29*side,.29,.05),.03,.002,"fff6ab")
-		if bird or i==6 or evolution>=2:
+		if bird or i==6 or (evolution>=2 and not (i==2 and rare)):
 			var wing=Geo.new()
 			for n in 6:
 				wing.beam(Vector3(0,0,.08-n*.025),Vector3(side*(.75-n*.065),.12,-.11-n*.11),.09,.009,tip if n%2 else fur,6,.45)

@@ -26,7 +26,7 @@ var journey=preload("res://jornada.gd").new()
 var jade=preload("res://jade.gd").new()
 var gate=preload("res://gate.gd").new()
 func _ready():
-	print("Jade 1200 - cena de cultivo ativa")
+	print("Jade 0.13.0-A - cena de cultivo ativa")
 	var setpiece=Valley.new()
 	add_child(terrace)
 	setpiece.courtyard(terrace)
@@ -92,7 +92,7 @@ var sequence=0
 var automated=false
 var saved=false
 
-const PREFS=["low","close","mute","sun"]
+const PREFS=["low","close","mute","sun","quality"]
 func read_progress():
 	var cfg=ConfigFile.new()
 	var modern=cfg.load("user://preferencias.cfg")==OK
@@ -102,6 +102,9 @@ func read_progress():
 		for key in PREFS:
 			if typeof(saved_prefs.get(key))==typeof(path.data[key]):path.data[key]=saved_prefs[key]
 
+		if not saved_prefs.has("quality"):path.data.quality=0 if path.data.low else 2
+		path.data.quality=clampi(path.data.quality,0,3)
+		path.data.low=path.data.quality==0
 func save_progress():
 	var cfg=ConfigFile.new()
 	var prefs={}
@@ -453,7 +456,8 @@ func test_mode():
 
 func apply_settings():
 	Engine.max_fps=30 if path.data.low else 60
-	get_viewport().msaa_3d=Viewport.MSAA_DISABLED if path.data.low else Viewport.MSAA_2X
+	get_viewport().msaa_3d=[Viewport.MSAA_DISABLED,Viewport.MSAA_DISABLED,Viewport.MSAA_2X,Viewport.MSAA_4X][path.data.quality]
+	get_viewport().scaling_3d_scale=[.72,.87,1.,1.][path.data.quality]
 	AudioServer.set_bus_mute(0,path.data.mute)
 func _notification(what):
 	if what==NOTIFICATION_APPLICATION_PAUSED: save_progress()

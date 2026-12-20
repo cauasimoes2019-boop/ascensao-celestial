@@ -145,12 +145,12 @@ func camera(o,a,dt):
 		orbit=o.turn
 		framed=true
 	var pivot=a.position
-	pivot.y*=.42
+	pivot.y=lerpf(o.terrain(a.position),pivot.y,.42)
 	camera_anchor=camera_anchor.lerp(pivot,1.-exp(-dt*17.))
 	orbit=lerp_angle(orbit,o.turn,1.-exp(-dt*21.))
-	var boom=Vector3(0,2.55,4.3) if g.path.data.close else Vector3(0,4.65,6.65)
+	var boom=Vector3(0,3.45,4.45) if g.path.data.close else Vector3(0,4.65,6.65)
 	boom=boom.rotated(Vector3.RIGHT,-pitch).rotated(Vector3.UP,orbit)
 	var shake=0. if g.path.data.low else (.13*hurt+.10*effect)*sin(g.time*103.)
 	g.camera.position=camera_anchor+boom+Vector3(shake,absf(shake)*.45,0)
-	g.camera.look_at(camera_anchor+Vector3.UP*.84)
+	g.camera.look_at(camera_anchor+Vector3.UP*.64)
 	g.camera.fov=56+dash*19.

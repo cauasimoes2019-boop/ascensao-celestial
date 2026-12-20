@@ -121,7 +121,7 @@ func backdrop():
 	diamond(p,18,GOLD)
 	diamond(p,10,GOLD,true)
 	line(p-Vector2(0,25),p+Vector2(0,25),GOLD,1)
-	txt("C O N T I N E N T E   V I V O    •    0.12.0",l+54,v+74,18,GOLD)
+	txt("C O N T I N E N T E   V I V O    •    0.13.0-A",l+54,v+74,18,GOLD)
 	if game.scene=="title":game.gate.title(self,l,v)
 	elif game.scene=="account":game.online.account.draw(self,l,v)
 	elif game.scene=="life":game.gate.panel(self,l,v)
@@ -713,7 +713,7 @@ func panel(x,y):
 			txt("Arraste para girar",w*.745,y+676,21,CREAM,true)
 		"settings":
 			row(x,y+208,"Câmera   •   "+("Terceira pessoa" if d.close else "Elevada"),"camera")
-			row(x,y+291,"Gráficos   •   "+("Econômico 30 FPS" if d.low else "Normal 60 FPS"),"graphics")
+			row(x,y+291,"Gráficos   •   "+["Baixa · 30 FPS","Média · 60 FPS","Alta · 60 FPS","Ultra · 60 FPS"][d.quality],"graphics")
 			row(x,y+374,"Som   •   "+("Desligado" if d.mute else "Ligado"),"sound")
 			row(x,y+457,"Luz   •   "+["Ciclo de dia e noite","Dia","Noite"][d.sun],"day")
 			row(x,y+540,"Atualizações   •   "+Updates.current_name,"updates")

@@ -198,6 +198,7 @@ func draw(h,o):
 	if pos.distance_to(Trail.SHRINE)<=1.35 and not sealed:h.button(Rect2(h.w*.5-150,h.h-110,300,68),"Ativar santuário","trail/shrine",true,21)
 	elif pos.distance_to(Trail.SPRING)<=1.35:h.button(Rect2(h.w*.5-150,h.h-110,300,68),"Beber da fonte","trail/spring",true,21)
 	var target=R.world(d.aim)+Vector3.UP*.86
+	target.y+=o.terrain(target)
 	if (e[0]>0 or flash>0) and not o.g.camera.is_position_behind(target):
 		var aim=o.g.camera.unproject_position(target)
 		if arrow>0 and o.avatars.has(o.local_id):

@@ -9,7 +9,7 @@ const MAPS=["Floresta Espiritual","Vale das Lanternas","Montanhas Celestiais","C
 const TASKS=["Colha três ervas","Prepare um elixir","Abra um meridiano","Encontre a raposa","Cultive em retiro","Doe ervas à seita","Viaje às Montanhas Celestiais","Conclua seis formas","Alcance a Cidade Imperial"]
 const GIFTS=[6,8,10,12,14,16,18,20,25]
 const STYLES=["Maré de jade","Brasa viva","Céu imóvel"]
-var data={"journey":{},"jade":{},"soul":{},"look":[0,0,0,0,0,0],"sun":0,"stage":0,"herb":2,"ore":0,"coin":10,"pills":0,"paths":[0,0,0],"sect":0,"merit":0,"pet":0,"gear":0,"mastery":[0,0,0,0,0,0],"quest":0,"forms":0,"collected":0,"brewed":0,"retreat":0,"retired":0,"map":0,"visited":0,"method":0,"wins":0,"claimed":{},"last_day":-1,"day_count":0,"style":0,"body":0,"close":true,"low":false,"mute":false,"territory":[0,0,0],"raid":0,"exp":0}
+var data={"journey":{},"jade":{},"soul":{},"look":[0,0,0,0,0,0],"sun":0,"stage":0,"herb":2,"ore":0,"coin":10,"pills":0,"paths":[0,0,0],"sect":0,"merit":0,"pet":0,"gear":0,"mastery":[0,0,0,0,0,0],"quest":0,"forms":0,"collected":0,"brewed":0,"retreat":0,"retired":0,"map":0,"visited":0,"method":0,"wins":0,"claimed":{},"last_day":-1,"day_count":0,"style":0,"body":0,"close":true,"low":false,"quality":2,"mute":false,"territory":[0,0,0],"raid":0,"exp":0}
 var g
 var flow=0.0
 var pulse=0.0
@@ -224,7 +224,9 @@ func activity(id):
 		"style": data.style=(data.style+1)%3
 		"camera": data.close=not data.close
 		"sound": data.mute=not data.mute
-		"graphics": data.low=not data.low
+		"graphics":
+			data.quality=(data.quality+1)%4
+			data.low=data.quality==0
 		"insight":
 			if data.exp<3: say("Medite por 12 ciclos para reunir 3 pontos")
 			elif data.paths.min()>=5: say("Todos os canais estão abertos")

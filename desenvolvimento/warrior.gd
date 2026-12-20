@@ -22,6 +22,20 @@ var gear=[]
 var eyes=ShaderMaterial.new()
 var shell
 var grade=0
+var mantle
+var weave
+func mantle_on(mesh,phase):
+	var joint=BoneAttachment3D.new()
+	shell.add_child(joint)
+	joint.bone_name="Chest"
+	mantle=MeshInstance3D.new()
+	mantle.mesh=mesh
+	weave=ShaderMaterial.new()
+	weave.shader=preload("res://art/mantle.gdshader")
+	weave.set_shader_parameter("phase",phase)
+	weave.set_shader_parameter("cloth",skin.get_shader_parameter("fabric"))
+	mantle.material_override=weave
+	joint.add_child(mantle)
 var scale_body=0
 var prev_attack=0.
 var last_hit=0.
@@ -179,6 +193,10 @@ func motion_library():
 		library.add_animation(label,clip_data)
 	anim.add_animation_library("Field",library)
 func field_pose(t,run,swing,dash,guard,hurt,heavy,air,up,land,charge,dead,freeze,combo):
+	if mantle:
+		mantle.visible=not dead and dash<=0.
+		weave.set_shader_parameter("speed",clampf(run,0.,1.))
+		weave.set_shader_parameter("dusk",skin.get_shader_parameter("dusk"))
 	if not anim.has_animation_library("Field"):motion_library()
 	var extra=""
 	if air:extra="Field/Rise" if up else "Field/Float"

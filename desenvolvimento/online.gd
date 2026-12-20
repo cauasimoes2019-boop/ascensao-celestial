@@ -431,6 +431,8 @@ func clear_world():
 	enemy=null
 	for pawn in avatars.values():pawn.queue_free()
 	avatars.clear()
+func terrain(p):
+	return province.height_at(p) if is_instance_valid(province) else 0.
 func world(dt):
 	compass.tick(self,dt)
 	g.hero.hide()
@@ -451,6 +453,7 @@ func world(dt):
 		enemy.scale=Vector3.ONE*(1.78 if encounter.size()>=9 and encounter[8] else 1.38)
 		enemy.animate(g.time)
 		var threat=R.world(drive.aim)
+		threat.y=terrain(threat)
 		if enemy.position.distance_squared_to(threat)>25:enemy.position=threat
 		var direction=(R.world(drive.point)-threat).normalized()
 		var recoil=sin(PI*drive.effect/.23)*(.32 if drive.kind in ["counter","finish","break"] else .14)
@@ -469,6 +472,8 @@ func world(dt):
 		if seen.size()>=12 and id!=local_id:continue
 		seen[id]=true
 		var pos=Vector3((row[2]-5.5)*.78,row[14] if row.size()>14 else 0.,(row[3]-3.5)*.82)
+		var alt=pos.y
+		pos.y+=terrain(pos)
 		if not avatars.has(id):
 			var actor=preload("res://warrior.gd").new()
 			actor.make(g,false)
@@ -477,12 +482,15 @@ func world(dt):
 				var look=row[13]
 				actor.customize(int(look[0]),int(look[1]),int(look[2]),int(look[3]),int(look[4]),int(look[5]))
 			actor.equip(int(row[8]))
+			if is_instance_valid(province) and province.grove:
+				actor.mantle_on(province.grove.pieces["Mantle"],float(id))
 			var blade=preload("res://shapes.gd").new()
 			blade.beam(Vector3(0,.025,-.9),Vector3(0,.025,1.65),.19,.01,"abf6f1",6,.35)
 			blade.beam(Vector3(-.32,.05,-.78),Vector3(.32,.05,-.78),.06,.06,"ffbf56")
 			blade.beam(Vector3(0,.05,-.78),Vector3(0,.05,-1.32),.065,.05,"263b60")
 			blade.build(actor).name="Flight"
 			actor.position=pos
+			actor.rotation.y=PI
 			actor.scale=Vector3.ONE*.62
 			avatars[id]=actor
 		var a=avatars[id]
@@ -507,9 +515,9 @@ func world(dt):
 		var rate=minf(1.,delta.length()*5.)
 		if self_player:
 			var input=g.stick.rotated(-turn) if not hero.rest else Vector2.ZERO
-			drive.step(dt,input,R.rate(hero.get("mount",false),flying),pos.y)
+			drive.step(dt,input,R.rate(hero.get("mount",false),flying),alt)
 			var predicted=R.world(drive.point)
-			predicted.y=maxf(drive.jump,pos.y)
+			predicted.y=maxf(drive.jump,alt)+terrain(predicted)
 			a.position.x=predicted.x
 			a.position.z=predicted.z
 			a.position.y=lerpf(a.position.y,predicted.y,1.-exp(-dt*30.))
@@ -522,8 +530,11 @@ func world(dt):
 		var charging=self_player and drive.charging>=0
 		if zone and (swing>0 or guard>0 or charging):delta=R.world(drive.aim)-a.position
 		if Vector2(delta.x,delta.z).length()>.025:a.rotation.y=lerp_angle(a.rotation.y,atan2(delta.x,delta.z),1.-exp(-dt*(34. if swing>0 else 18.)))
+		a.grade=clampi(int(row[4])/9,0,11)
+		a.skin.set_shader_parameter("dusk",g.scape.dusk)
+		a.eyes.set_shader_parameter("dusk",g.scape.dusk)
 		var roll=drive.dash if self_player else row[15]
-		a.field_pose(g.time,rate,swing,roll,guard,drive.hurt if self_player else 0.,heavy,a.position.y>.06,drive.vertical>0,drive.landing if self_player else 0.,charging,row.size()>21 and row[21]<=0,drive.freeze if self_player else 0.,drive.combo)
+		a.field_pose(g.time,rate,swing,roll,guard,drive.hurt if self_player else 0.,heavy,maxf(alt,drive.jump if self_player else 0.)>.06,drive.vertical>0,drive.landing if self_player else 0.,charging,row.size()>21 and row[21]<=0,drive.freeze if self_player else 0.,drive.combo)
 		if self_player:drive.camera(self,a,dt)
 	for id in avatars.keys():
 		if not seen.has(id):

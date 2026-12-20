@@ -5,6 +5,9 @@ const Geo=preload("res://shapes.gd")
 const TURF=["72966d","417b5b","74989b","8d807e","948a6a","553655","ae5849","dcac64","549d96","d3e3ef"]
 const LEAVES=["f49d9a","58a669","379594","e26965","c4954b","a55dba","f5723e","dbae45","46ae95","effaff"]
 const STONE=["42596a","335d58","5a7586","604957","756455","473452","784546","ac6846","3a747c","7f98ae"]
+var grove
+func height_at(p):
+	return grove.altitude(p) if grove else 0.
 var grass=ShaderMaterial.new()
 var mobs=[]
 var locals=[]
@@ -31,7 +34,10 @@ func make(g,zone):
 	grass.set_shader_parameter("width",wide)
 	floor_mesh.material_override=grass
 	add_child(floor_mesh)
-	for i in 68:
+	if z==1:
+		grove=preload("res://grove.gd").new()
+		grove.setup(self,g,floor_mesh)
+	for i in (0 if grove else 68):
 		var t=i*TAU/68
 		var pos=Vector3(40*cos(t),-2,34*sin(t))
 		var high=rng.randf_range(6,18)*(1.48 if z in [2,9] else .68 if z in [6,8] else 1.)
@@ -49,7 +55,9 @@ func make(g,zone):
 		for d in [-1,1]:
 			lamp(p+Vector3(1.6*d,0,1.4))
 			if i==0:
-				for j in 3:sc.part(self,"Pavilion",p+Vector3(4*d,0,4.2*(j-1)),.78+.13*(j%2))
+				for j in 3:
+					if grove and j==1:continue
+					sc.part(self,"Pavilion",p+Vector3(4*d,0,4.2*(j-1)),.78+.13*(j%2))
 			elif i==1:
 				sc.part(self,"Pagoda",p+Vector3(3.7*d,0,-3),.97)
 			elif i==2:
@@ -86,7 +94,7 @@ func make(g,zone):
 		elif z in [2,4,5,9]:
 			for j in 5:geo.rock(Vector3(5.4*d,0,-10.+j*4.8),Vector3(1.24,rng.randf_range(1,4),1.44),STONE[z])
 	sc.part(self,"Arch",Vector3(0,0,-5.6),.86)
-	forest(g.path.data.low)
+	if not grove:forest(g.path.data.low)
 	geo.build(self).material_override=sc.rocks
 	geo=null
 	for i in (5 if z else 0):
@@ -170,18 +178,25 @@ func tick(o):
 	grass.set_shader_parameter("dusk",sc.dusk)
 	if not o.avatars.has(o.local_id):return
 	var a=o.avatars[o.local_id]
+	if grove:grove.tick(o,a)
 	sc.avoid(self,a.position,g.camera.position)
 	sc.wind.position=a.position+Vector3(-2,4,-1)
 	sc.follow_shadow(sc.hero_shadow,a)
-	if is_instance_valid(o.enemy):sc.follow_shadow(sc.foe_shadow,o.enemy)
+	sc.hero_shadow.position.y+=height_at(a.position)
+	if is_instance_valid(o.enemy):
+		sc.follow_shadow(sc.foe_shadow,o.enemy)
+		sc.foe_shadow.position.y+=height_at(o.enemy.position)
 	for i in locals.size():
 		var npc=locals[i]
 		var v=t*.22+1.8*i
 		var center=R.world(A.C+A.SITES[i-1]) if i else Vector3.ZERO
 		npc.position=center+Vector3(.89,0,6.8*sin(v))
+		if i==0 and grove:npc.position=Vector3(-4.6+.43*cos(v),0,4.9+1.45*sin(v))
+		npc.position.y=height_at(npc.position)
 		npc.visible=npc.position.distance_squared_to(a.position)<196.
 		if npc.visible:
 			npc.rotation.y=PI if cos(v)<0 else 0.
+			if i==0 and grove:npc.rotation.y=atan2(-.43*sin(v),1.45*cos(v))
 			npc.field_pose(t,absf(cos(v))*.72,0.,0.,0.,0.,false,false,false,0.,false,false,0.,0)
 	if o.field.size()<2:return
 	beacon.position=R.world(A.C+A.SITES[A.event(z,int(o.field[0]/A.CYCLE))])
@@ -192,6 +207,7 @@ func tick(o):
 		var mob=mobs[i]
 		var info=o.field[i+2]
 		mob.position=R.world(Vector2(info[0],info[1]))
+		mob.position.y=height_at(mob.position)
 		mob.visible=i!=int(o.field[1]) and info[2]>0 and mob.position.distance_squared_to(a.position)<361
 		if mob.visible:
 			mob.scale=Vector3.ONE*(1.78 if info[3] else 1.38)
