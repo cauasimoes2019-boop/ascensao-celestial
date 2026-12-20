@@ -29,6 +29,7 @@ func act(c,op,clients,now):
 	c.combo=combo
 	c.chain=now+1.8
 	var damage=10+combo*2+c.hero.level/3+c.hero.forge+int(op=="bolt")*6
+	if c.hero.get("trail",{}).get("blessing",false):damage+=3
 	damage+=preload("res://ascension.gd").stats(c.hero)[0]
 	if c.zone>1+c.hero.level/9:damage=maxi(2,damage/2)
 	a.hp=maxi(0,a.hp-damage)

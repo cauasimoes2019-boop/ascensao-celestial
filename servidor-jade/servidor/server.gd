@@ -1,4 +1,5 @@
 extends SceneTree
+const Trail=preload("res://trail.gd")
 const Dojo=preload("res://dojo.gd")
 var listener=TCPServer.new()
 var clients={}
@@ -76,7 +77,7 @@ func handle(c,m):
 	if not m is Dictionary: return
 	if c.key=="":
 		if m.get("t")=="status":
-			send(c,{"t":"status","count":sessions.size(),"build":900})
+			send(c,{"t":"status","count":sessions.size(),"build":1000})
 			return
 		var token=m.get("ticket","")
 		if m.get("t")!="auth" or m.get("v") not in [700.,800.] or not token is String or token.length()!=64:
@@ -96,6 +97,7 @@ func handle(c,m):
 		if sessions.has(key) or (not profiles.has_section(key) and profiles.get_sections().size()>=1500):
 			c.ws.close(1008)
 			return
+		c.modern=m.get("build")==1000.
 		c.protocol=int(m.v)
 		c.key=key
 		sessions[key]=1
@@ -379,6 +381,7 @@ func login(c):
 		p={"root":root.kind,"elements":root.elements,"level":0,"qi":0,"coin":10,"sect":0,"weapon":0,"rest":0,"karma":0,"wins":0,"forge":0,"ore":0,"boss":0,"dao":[0,0,0,0,0,0,0,0,0,0,0,0,0]}
 	if c.protocol==800:
 		Asc.init(p)
+		Trail.init(p)
 		preload("res://pilgrim.gd").new().run(p)
 	if not p.has("sales"):p.sales=[]
 	if not p.has("offer"):p.offer=""
@@ -460,6 +463,9 @@ func social(c,m):
 	if op=="enter":
 		c.until=0
 		c.inside=true
+		if c.get("modern",false) and c.protocol==800 and not c.has("spawned"):
+			c.spawned=true
+			Trail.destination(c,c.hero.trail.zone)
 		return
 	if not c.inside:return
 	var target=clients.get(int(m.to)) if typeof(m.get("to"))==TYPE_FLOAT else null
@@ -467,6 +473,26 @@ func social(c,m):
 	if op in ["buy","offer","friend","mine","bid"]:
 		if Time.get_ticks_msec()<c.next_write:return
 		c.next_write=Time.get_ticks_msec()+150
+	if op in ["route","guide","bless","spring","shrine"]:
+		if c.protocol!=800 or not c.get("modern",false) or Time.get_ticks_msec()<c.get("route_at",0):return
+		c.route_at=Time.get_ticks_msec()+300
+		var p=c.hero.duplicate(true)
+		if op=="route":
+			var z=m.get("zone")
+			if typeof(z)!=TYPE_FLOAT or not is_finite(z) or z<0 or z>=10 or floor(z)!=z:return
+			if p.rest or c.get("health",100)<=0:
+				send(c,{"t":"notice","msg":"Encerre o retiro ou aguarde a recuperação"})
+				return
+			p.trail.zone=int(z)
+			if z==1 and p.trail.step<=1:p.trail.step=2
+			if persist(c,p):Trail.destination(c,int(z))
+			return
+		var msg=Trail.act(c,p,op,int(Time.get_unix_time_from_system()))
+		if p!=c.hero:
+			if not persist(c,p):return
+			if op=="spring":c.health=100
+		if msg!="":send(c,{"t":"notice","msg":msg})
+		return
 	match op:
 		"bid":place_bid(c,m)
 		"mine","offer","buy":market(c,target,op,m)
@@ -498,6 +524,7 @@ func social(c,m):
 				spoils.ore+=1
 				spoils.dao[spoils.life.journey.focus]+=2
 				spoils.wins+=1
+				if spoils.has("trail"):Trail.hunt(spoils,c.zone)
 				if orders.member.has(player.key):spoils.dao[spoils.life.journey.focus]+=orders.houses[orders.member[player.key]].build[7]
 				if not spoils.has("asc"):continue
 				var area=frontier.area(c.zone)
@@ -525,6 +552,11 @@ func social(c,m):
 			if typeof(m.get("x"))!=TYPE_FLOAT or typeof(m.get("y"))!=TYPE_FLOAT:return
 			var vec=Vector2(m.x,m.y)
 			if not vec.is_finite() or vec.length()>1.01:return
+			if c.get("modern",false) and c.hero.trail.step==0 and vec.length()>.25 and Time.get_ticks_msec()>=c.get("guide_at",0):
+				c.guide_at=Time.get_ticks_msec()+1500
+				var moved=c.hero.duplicate(true)
+				moved.trail.step=2 if c.zone==1 else 1
+				persist(c,moved)
 			c.walk=vec.limit_length()
 			c.until=Time.get_ticks_msec()+320
 			if m.get("jump")==true and c.get("alt",0.)==0:c.velocity=5.

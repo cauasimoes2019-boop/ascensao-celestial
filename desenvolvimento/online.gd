@@ -4,7 +4,6 @@ const REGIONS=["Praça das Lanternas","Floresta Espiritual","Montanhas Celestiai
 var flying=false
 var encounter=[]
 var enemy
-var projectile=0.
 var api=""
 var linked=false
 var account=preload("res://account.gd").new()
@@ -106,6 +105,10 @@ func stop():
 	account.clear()
 	g.gate.order={}
 	g.gate.offers=[]
+	compass.sheet=""
+	compass.hold=-1
+	compass.pin="shrine"
+	encounter=[]
 	g.gate.ads=[]
 	g.gate.cursor=0
 	g.gate.approval=""
@@ -151,7 +154,7 @@ func _process(dt):
 		return
 	if ws.get_ready_state()!=WebSocketPeer.STATE_OPEN: return
 	if not logged:
-		send({"t":"auth","v":VERSION,"ticket":ticket,"recover":recovery})
+		send({"t":"auth","v":VERSION,"build":1000,"ticket":ticket,"recover":recovery})
 		logged=true
 	while ws.get_available_packet_count()>0:
 		clock=0
@@ -170,13 +173,18 @@ func _process(dt):
 				ranks=m.tops
 				top=m.top
 			"plaza":
-				encounter=m.get("encounter",[])
+				var next=m.get("encounter",[])
+				if next.size() and encounter.size() and next[0]<encounter[0] and next[1]==encounter[1]:
+					compass.flash=.55
+					compass.damage=encounter[0]-next[0]
+				encounter=next
 				people=m.list
 				price=int(m.get("bid",0))
 				left=int(m.get("left",0))
 				local_id=int(m.id)
 				for a in people:
 					if a[0]==local_id and a.size()>11:
+						compass.pos=Vector2(a[2],a[3])
 						wild=a[11]
 						flying=a.size()>16 and a[16]
 					if a[0]==local_id and a.size()>10 and zone!=int(a[10]):
@@ -189,6 +197,7 @@ func _process(dt):
 								g.land.enter(g,0 if zone==1 else zone)
 								g.land.pet.hide()
 								g.land.guide.hide()
+								compass.landmarks(g)
 			"chat":
 				if muted:continue
 				messages.append(m.line)
@@ -266,7 +275,12 @@ var selected=0
 var channel=0
 const CHANNELS=["Global","Região","Seita","Grupo","Privado"]
 func social(op,field):
-	if op in ["strike","bolt"]:projectile=.32
+	if op=="strike":compass.swing=.31
+	if op=="bolt":compass.arrow=.32
+	if op=="travel":
+		roam=true
+		compass.action(self,"map")
+		return
 	if op=="roam":
 		roam=not roam
 		g.stick=Vector2.ZERO
@@ -298,9 +312,14 @@ func social(op,field):
 		return
 	if op=="enter":
 		g.change("plaza")
-		roam=g.gate.destination=="plaza"
+		roam=true
+		turn=0.
+		compass.sheet=""
+		encounter=[]
 		zone=0
-	if op=="leave":g.change("online")
+	if op=="leave":
+		compass.hold=-1
+		g.change("online")
 	send({"t":"social","op":"walk" if op in ["up","down","left","right"] else op,"dir":op,"channel":CHANNELS[channel],"text":field.text if op=="chat" else "","to":selected,"offer":offer_id,"price":price})
 	if op=="chat":field.clear()
 func plaza(h,field):
@@ -373,51 +392,21 @@ func motion(jump=false,roll=false):
 	send({"t":"social","op":"move","x":v.x,"y":v.y,"jump":jump,"roll":roll})
 	moving=v.length()>.01
 	step_timer=.11
+var compass=preload("res://compass.gd").new()
 func roam_panel(h):
-	h.button(Rect2(36,28,285,62),REGIONS[zone]+"   ›","social/travel",false,20)
-	h.button(Rect2(h.w-260,28,226,62),"Praça e chat","social/roam",false,21)
-	h.button(Rect2(h.w-500,28,222,62),"Cultivar","social/cultivate",true,21)
-	h.draw_circle(Vector2(172,h.h-153),83,Color("0b2330bb"))
-	h.draw_arc(Vector2(172,h.h-153),82,0,TAU,64,h.GOLD,2.)
-	h.draw_circle(Vector2(172,h.h-153)+g.stick*64,30,h.JADE)
-	h.button(Rect2(h.w-224,h.h-122,180,80),"Pular","social/jump",true,23)
-	h.button(Rect2(h.w-422,h.h-122,180,80),"Esquivar","social/roll",false,23)
-	h.button(Rect2(h.w-224,h.h-218,180,80),"Colher","gate/gather",false,23)
-	h.button(Rect2(h.w-422,h.h-218,180,80),"Pousar" if flying else "Voar","social/fly",false,23)
-	if zone and encounter.size()>=7:
-		h.box(Rect2(36,110,285,114),Color("081c2be6"),h.GOLD)
-		h.txt("Vida  %d / 100"%encounter[2],54,142,20,h.JADE)
-		h.txt(("Fera  %d / %d"%[encounter[0],encounter[1]]) if encounter[0]>0 else "Retorno em %d s"%ceili(encounter[4]),54,176,20,h.CREAM)
-		if encounter.size()>=9:
-			var lib=preload("res://ascension.gd")
-			h.txt(("Chefe • " if encounter[8] else "")+lib.MOBS[zone-1]+" • "+lib.EVENTS[int(encounter[7])],54,240,18,h.GOLD)
-		if encounter[6]>0:h.txt("Recuperando • %d s"%ceili(encounter[6]),54,209,18,h.GOLD)
-		elif encounter[3]>0:h.txt("Ataque em %.1f s"%encounter[3],54,209,18,h.GOLD)
-		else:h.txt("Encontre a fera no centro",54,209,18,h.FAINT)
-		h.button(Rect2(h.w-224,h.h-315,180,80),"Golpear","social/strike",true,21)
-		h.button(Rect2(h.w-422,h.h-315,180,80),"Projétil","social/bolt",false,21)
-		h.button(Rect2(h.w-620,h.h-315,180,80),"Curar grupo","social/heal",false,21)
-		if encounter[0]>0 and not g.camera.is_position_behind(Vector3.UP):
-			var aim=g.camera.unproject_position(Vector3.UP)
-			if projectile>0 and avatars.has(local_id):
-				var from=g.camera.unproject_position(avatars[local_id].position+Vector3.UP)
-				h.draw_circle(from.lerp(aim,1.-projectile/.32),10,h.JADE)
-			if encounter[3]>0 and encounter[3]<1:
-				h.draw_arc(aim,70+encounter[3]*38,0,TAU,48,Color("ff8653"),5)
-		h.box(Rect2(36,236,176,110),Color("102e37da"),h.JADE)
-		h.diamond(Vector2(124,291),7,h.GOLD,true)
-		for p in people:
-			if p[10]==zone:h.draw_circle(Vector2(48+p[2]*13.8,245+p[3]*13),5,h.JADE if p[0]==local_id else h.CREAM)
-	h.txt("%d ervas   •   %d minérios"%[hero.life.herb,hero.ore],h.w*.5,h.h-50,21,h.CREAM,true)
+	compass.draw(h,self)
 
 var shop=false
 var offer_id=""
 func clear_world():
+	compass.hold=-1
+	compass.clear_nodes()
 	if is_instance_valid(enemy):enemy.queue_free()
 	enemy=null
 	for pawn in avatars.values():pawn.queue_free()
 	avatars.clear()
 func world(dt):
+	compass.tick(self,dt)
 	g.hero.hide()
 	g.camera.position=Vector3(3.2,9.5,11)
 	g.camera.fov=43
@@ -436,7 +425,6 @@ func world(dt):
 		if avatars.has(local_id):
 			var focus=avatars[local_id].position
 			enemy.rotation.y=atan2(focus.x,focus.z)
-	projectile=maxf(0.,projectile-dt)
 	var seen={}
 	for row in people:
 		if row.size()>10 and row[10]!=zone:continue
@@ -480,9 +468,10 @@ func world(dt):
 		var delta=pos-a.position
 		if delta.length()>.02:a.rotation.y=atan2(delta.x,delta.z)
 		a.position=a.position.move_toward(pos,dt*4.5)
-		a.pose(g.time,1. if delta.length()>.03 else 0.,0,row[15] if row.size()>15 else 0.,0)
+		if id==local_id and compass.swing>0:a.rotation.y=atan2(-pos.x,-pos.z)
+		a.pose(g.time,1. if delta.length()>.03 else 0.,compass.swing if id==local_id else 0.,row[15] if row.size()>15 else 0.,0)
 		if roam and id==local_id:
-			g.camera.position=a.position+Vector3(0,2.6,4.4).rotated(Vector3.UP,turn)
+			g.camera.position=a.position+(Vector3(0,2.6,4.4) if g.path.data.close else Vector3(0,5.1,5.4)).rotated(Vector3.UP,turn)
 			g.camera.look_at(a.position+Vector3.UP*.8)
 			g.camera.fov=55
 	for id in avatars.keys():

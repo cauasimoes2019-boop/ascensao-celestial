@@ -52,11 +52,11 @@ func poll():
 		probe=null
 func title(h,x,y):
 	h.txt("Ascensão Celestial",x,y+160,52,h.CREAM,false,h.TITLE)
-	h.txt("O   D E S P E R T A R   D O S   I M O R T A I S",x+3,y+206,17,h.GOLD)
-	h.button(Rect2(x,y+258,502,84),"Entrar no mundo","gate/plaza",true,30)
-	h.pair(x,y+357,"Personagem","gate/life","Conta","gate/account")
+	h.txt("A   T R I L H A   D O S   N O V E   S E L O S",x+3,y+206,17,h.GOLD)
+	h.button(Rect2(x,y+258,502,84),"Jogar online","gate/plaza",true,30)
+	h.pair(x,y+357,"Cultivo","gate/life","Conta","gate/account")
 	h.pair(x,y+435,"Configurações","go/settings","Atualizações","updates",false)
-	h.button(Rect2(x,y+526,502,62),"Modo legado   •   Offline","gate/legacy",false,21)
+	h.txt("Conecte-se para continuar sua jornada",x+251,y+561,20,h.FAINT,true)
 	h.txt(summary,x+251,y+645,20,h.JADE,true)
 	h.zones.append([Rect2(x,y+599,502,70),"gate/status"])
 	if Updates.state in ["available","restart","native"]:h.txt("Atualização disponível",x+251,y+693,20,h.GOLD,true)
@@ -102,15 +102,9 @@ func act(g,op):
 	match op:
 		"index":open=not open
 		"status":refresh(o.PUBLIC_URL)
-		"legacy":
-			g.legacy=true
-			g.menu()
-			if g.path.data.retreat:g.change("retreat")
 		"title":
-			g.legacy=false
 			g.menu()
 		"plaza","life","account":
-			g.legacy=false
 			g.change("online")
 			destination=op
 			if op!="account":o.connect_server("ws://127.0.0.1:8855" if OS.has_feature("editor") and "eight" in OS.get_cmdline_user_args() else o.PUBLIC_URL)
@@ -157,8 +151,12 @@ func panel(h,x,y):
 	if open:
 		h.box(Rect2(x-20,y+90,1080,607),Color("091c2af9"),h.GOLD)
 		h.txt("Caminhos do cultivador",x+20,y+155,37,h.CREAM,false,h.TITLE)
-		for k in TABS.size():
-			h.button(Rect2(x+18+k%4*258,y+196+k/4*89,245,75),TABS[k],"gate/tab"+str(k),page==k,21)
+		var groups=[[0,1,4,8],[3,6,10,19],[2,5,7,13],[9,14,15,16],[11,12,17,18]]
+		for row in 5:
+			h.txt(["Evolução","Aventura","Criação","Seitas","Perfil e feira"][row],x+9,y+245+row*89,19,h.JADE)
+			for col in 4:
+				var k=groups[row][col]
+				h.button(Rect2(x+150+col*221,y+196+row*89,210,75),TABS[k],"gate/tab"+str(k),page==k,19)
 		h.button(Rect2(x+792,y+106,245,64),"Voltar","gate/index",false,21)
 		return
 	var d=a.life
@@ -168,7 +166,7 @@ func panel(h,x,y):
 	h.txt(g.path.REALMS[int(a.level)/9]+"   •   "+str(int(a.level)%9+1),x,y+133,34,h.GOLD)
 	h.txt("Qi %d / %d    •    %d pedras    •    %d minérios"%[a.qi,a.cap,a.coin,a.ore],x,y+180,20,h.CREAM)
 	h.button(Rect2(x,y+207,70,58),"‹","gate/prev")
-	h.button(Rect2(x+78,y+207,346,58),TABS[page]+"   ▾","gate/index",false,22)
+	h.button(Rect2(x+78,y+207,346,58),TABS[page]+"   •   Ver todos","gate/index",false,22)
 	h.button(Rect2(x+432,y+207,70,58),"›","gate/next")
 	var label=""
 	var hint=""
@@ -338,6 +336,11 @@ func panel(h,x,y):
 						label=["Biblioteca • Corte solar","Altar • Véu lunar"][cursor%2]
 						hint=["+4 ataque","+20 vida"][cursor%2]+(" • ativo" if n.skill==cursor%2+1 else " • seita ativa")
 						actions=["Invocar","nine_skill","Outra técnica","cycle"]
+	if page==0 and not a.rest:
+		var tip="Medite para encher o Qi e avançar de camada"
+		if a.qi>=a.cap:tip="Qi completo • toque em Avançar" if int(a.level)%9!=8 else "Siga o selo indicado para mudar de reino"
+		if a.level>=89:tip="Imortalidade plena"
+		h.txt(tip,x+251,y+606,18,h.JADE,true)
 	if COUNT[page]>1:
 		h.button(Rect2(x,y+275,58,54),"−","gate/less")
 		h.button(Rect2(x+444,y+275,58,54),"+","gate/more")
@@ -345,4 +348,4 @@ func panel(h,x,y):
 	h.txt(hint,x+251,y+365,19,h.GOLD,true)
 	for k in actions.size()/2:
 		h.button(Rect2(x+(k%2)*257,y+389+(k/2)*74,245,63),actions[k*2],"gate/"+actions[k*2+1],k==0,20)
-	h.pair(x,y+619,"Perfil e seita","net/profile","Voltar","net/lobby")
+	h.pair(x,y+619,"Perfil e seita","net/profile","Voltar ao mundo","social/enter")

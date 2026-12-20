@@ -42,6 +42,7 @@ func bind(owner):
 	fade.width=512
 
 func clear_inputs():
+	if game:game.online.compass.hold=-1
 	fingers.clear()
 	joystick=-1
 	orbit_touch=-1
@@ -118,7 +119,7 @@ func backdrop():
 	diamond(p,18,GOLD)
 	diamond(p,10,GOLD,true)
 	line(p-Vector2(0,25),p+Vector2(0,25),GOLD,1)
-	txt("V A L E   D A S   L A N T E R N A S    •    0.9.0",l+54,v+74,18,GOLD)
+	txt("V A L E   D A S   L A N T E R N A S    •    0.10.0",l+54,v+74,18,GOLD)
 	if game.scene=="title":game.gate.title(self,l,v)
 	elif game.scene=="account":game.online.account.draw(self,l,v)
 	elif game.scene=="life":game.gate.panel(self,l,v)
@@ -289,8 +290,9 @@ func _draw():
 	if game.path.ttl>0:
 		var msg=game.path.toast
 		var width=FACE.get_string_size(msg,HORIZONTAL_ALIGNMENT_LEFT,-1,21).x+48
-		box(Rect2((w-width)/2,12,width,51),Color("0d222dfc"),JADE)
-		txt(msg,w/2,46,21,JADE,true)
+		var top=182 if game.scene=="plaza" and game.online.roam else 12
+		box(Rect2((w-width)/2,top,width,51),Color("0d222dfc"),JADE)
+		txt(msg,w/2,top+34,21,JADE,true)
 
 func _notification(what):
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and game:
@@ -315,6 +317,7 @@ func drag(index,p):
 
 func touch(index,p,down):
 	if not down:
+		if game.online.compass.hold==index:game.online.compass.hold=-1
 		if orbit_touch==index: orbit_touch=-1
 		if joystick==index:
 			joystick=-1
@@ -327,6 +330,9 @@ func touch(index,p,down):
 		var z=zones[i]
 		if not z[0].has_point(p): continue
 		var id=z[1]
+		if id=="social/strike":
+			game.online.compass.hold=index
+			game.online.compass.repeat=.62
 		if id in ["power","focus","hit","dash"] and p.distance_to(z[0].get_center())>z[0].size.x*.5+3: continue
 		if game.scene=="result" and (id not in ["back","retry"] or game.age<.23): return
 		if id.begins_with("r/"):
@@ -371,6 +377,7 @@ func touch(index,p,down):
 					if id=="padApagar": game.address=game.address.left(-1)
 					elif game.address.length()<15: game.address+=id.substr(3)
 		return
+	if game.scene=="plaza" and game.online.compass.sheet!="":return
 	if (game.scene in ["world","looks","arms","choose"] or (game.scene=="plaza" and game.online.roam)) and p.x>w*.47 and orbit_touch==-1:
 		orbit_touch=index
 		orbit_x=p.x
@@ -414,6 +421,9 @@ func editor_field(field,placeholder):
 	field.max_length=160
 	field.hide()
 func navigate(id):
+	if id.begins_with("trail/"):
+		game.online.compass.action(game.online,id.substr(6))
+		return
 	if id.begins_with("email/"):
 		game.online.account.act(game.online,id.substr(6))
 		return
@@ -796,7 +806,7 @@ func online_panel(x,y):
 		input_box.size=Vector2(502,64)
 		pair(x,y+331,"Conectar","connect","Servidor Jade","official",true)
 		row(x,y+420,"Recuperar com chave copiada","recover_online")
-		txt("Perfil separado do offline. Não compartilhe a chave.",x,y+517,19,FAINT)
+		txt("Guarde sua chave de recuperação em local seguro.",x,y+517,19,FAINT)
 	elif o.name_tag!="" and not o.queue:
 		txt(o.name_tag+"   •   %d pontos"%o.score,x,y+203,24,GOLD)
 		pair(x,y+245,"Ranqueada","rank","Chefe em dupla","raid",true)
@@ -804,7 +814,7 @@ func online_panel(x,y):
 		code_box.size=Vector2(248,63)
 		button(Rect2(x+260,y+335,242,63),"Sala privada","private",false,22)
 		button(Rect2(x,y+412,502,40),"Conta e recuperação","account",false,18)
-		pair(x,y+456,"Cultivar","net/life","Praça","social/enter",true)
+		pair(x,y+456,"Cultivar","net/life","Mundo","social/enter",true)
 	txt(o.status,x,y+568,19,JADE)
 func explore():
 	var weather=game.journey.weather()

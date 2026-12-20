@@ -480,9 +480,7 @@ func eight(g):
 	await get_tree().create_timer(.4).timeout
 	assert(g.scene=="title")
 	get_viewport().get_texture().get_image().save_png("../title8.png")
-	await tap(g,"gate/legacy")
-	assert(g.scene=="choose")
-	await tap(g,"gate/title")
+	for zone in g.hud.zones:assert(zone[1]!="gate/legacy")
 	assert(g.scene=="title")
 	var original=g.path.data.duplicate(true)
 	await tap(g,"gate/account")
@@ -507,13 +505,11 @@ func eight(g):
 	for k in g.gate.TABS.size():
 		await tap(g,"gate/next")
 		if g.gate.COUNT[g.gate.page]>1:await tap(g,"gate/more")
-	await tap(g,"net/lobby")
 	await tap(g,"social/enter")
-	await tap(g,"social/roam")
-	await tap(g,"social/jump")
-	await tap(g,"social/roll")
-	await tap(g,"social/roam")
-	await tap(g,"social/leave")
+	await tap(g,"trail/tools")
+	await tap(g,"trail/jump")
+	await tap(g,"trail/tools")
+	await tap(g,"trail/lobby")
 	await tap(g,"back")
 	assert(g.scene=="title" and g.path.data==original)
 	await get_tree().process_frame
@@ -523,14 +519,15 @@ func eight(g):
 		if g.scene=="plaza" and g.online.avatars.size()>0:break
 		await get_tree().process_frame
 	assert(g.scene=="plaza" and g.online.roam)
-	await tap(g,"social/travel")
+	await tap(g,"trail/map")
+	await tap(g,"trail/go1")
 	while g.online.zone!=1:await get_tree().process_frame
 	await tap(g,"social/strike")
 	await tap(g,"social/bolt")
-	await tap(g,"social/heal")
+	await tap(g,"trail/heal")
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png("../roam8.png")
-	await tap(g,"social/cultivate")
+	await tap(g,"trail/quick")
 	assert(g.scene=="life" and g.path.data==original)
 	g.menu()
 	await get_tree().process_frame

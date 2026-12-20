@@ -25,10 +25,8 @@ var rival=Warrior.new()
 var journey=preload("res://jornada.gd").new()
 var jade=preload("res://jade.gd").new()
 var gate=preload("res://gate.gd").new()
-var legacy=false
 func _ready():
-	legacy=OS.has_feature("editor") and OS.get_cmdline_user_args().size()>0 and OS.get_cmdline_user_args()[0]!="eight"
-	print("Jade 900 - cena de cultivo ativa")
+	print("Jade 1000 - cena de cultivo ativa")
 	var setpiece=Valley.new()
 	add_child(terrace)
 	setpiece.courtyard(terrace)
@@ -63,7 +61,7 @@ func _ready():
 	journey.bind(self)
 	dress()
 	apply_settings()
-	if legacy and path.data.retreat>0: change("retreat")
+	
 	if not OS.has_feature("editor"):gate.refresh(online.PUBLIC_URL)
 	Updates.confirm_start.call_deferred()
 	if OS.has_feature("editor") and OS.get_cmdline_user_args().size()>0: test_mode()
@@ -94,39 +92,23 @@ var sequence=0
 var automated=false
 var saved=false
 
+const PREFS=["low","close","mute","sun"]
 func read_progress():
-	if OS.has_feature("editor") and OS.get_cmdline_user_args().size()>0: return
 	var cfg=ConfigFile.new()
-	if cfg.load("user://mirante.cfg")==OK:
-		if not FileAccess.file_exists("user://antes600.cfg"):DirAccess.copy_absolute("user://mirante.cfg","user://antes600.cfg")
-		wave=clampi(cfg.get_value("solo","wave",1),1,9)
-		level=clampi(cfg.get_value("solo","level",0),0,9)
-		qi=clampi(cfg.get_value("solo","qi",0),0,1000)
-		choice=clampi(cfg.get_value("solo","weapon",0),0,5)
-		path.load_from(cfg)
-		if cfg.has_section_key("jade","region"):
-			path.data.map=clampi(cfg.get_value("jade","region"),0,5)
-			path.data.look[2]=clampi(cfg.get_value("jade","dye"),0,5)
-		hero.equip(choice)
+	var modern=cfg.load("user://preferencias.cfg")==OK
+	if not modern and cfg.load("user://mirante.cfg")!=OK:return
+	var saved_prefs=cfg.get_value("jade","progress",{})
+	if saved_prefs is Dictionary:
+		for key in PREFS:
+			if typeof(saved_prefs.get(key))==typeof(path.data[key]):path.data[key]=saved_prefs[key]
 
 func save_progress():
-	if OS.has_feature("editor") and OS.get_cmdline_user_args().size()>0: return
 	var cfg=ConfigFile.new()
-	cfg.set_value("solo","wave",wave)
-	cfg.set_value("solo","level",level)
-	cfg.set_value("solo","qi",qi)
-	cfg.set_value("solo","weapon",choice)
-	var safe=path.data.duplicate(true)
-	if safe.map>=4 or safe.look[2]>=4:
-		cfg.set_value("jade","region",safe.map)
-		cfg.set_value("jade","dye",safe.look[2])
-		safe.map=mini(3,safe.map)
-		safe.look[2]=mini(3,safe.look[2])
-	cfg.set_value("jade","progress",safe)
-	if cfg.save("user://mirante.tmp")==OK:
-		var dir=DirAccess.open("user://")
-		if dir.rename("mirante.tmp","mirante.cfg")!=OK: path.say("Erro ao gravar progresso")
-	else: path.say("Erro ao gravar progresso")
+	var prefs={}
+	for key in PREFS:prefs[key]=path.data[key]
+	cfg.set_value("jade","progress",prefs)
+	if cfg.save("user://preferencias.tmp")!=OK or DirAccess.open("user://").rename("preferencias.tmp","preferencias.cfg")!=OK:
+		path.say("Erro ao gravar preferências")
 
 func change(next):
 	if scene=="account" and next!=scene:online.account.clear()
@@ -160,7 +142,7 @@ func menu():
 	online.stop()
 	rival.scale=Vector3.ONE
 	hero.scale=Vector3.ONE
-	change("choose" if legacy else "title")
+	change("title")
 	gate.destination=""
 	dress()
 	if multiplayer.multiplayer_peer is ENetMultiplayerPeer:
@@ -372,7 +354,7 @@ func _physics_process(dt):
 func _input(event):
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
-			KEY_ESCAPE: menu()
+			KEY_ESCAPE: _notification(NOTIFICATION_WM_GO_BACK_REQUEST)
 			KEY_Q: buttons|=Dojo.DODGE
 			KEY_E: buttons|=Dojo.POWER
 			KEY_R:
@@ -476,8 +458,14 @@ func apply_settings():
 func _notification(what):
 	if what==NOTIFICATION_APPLICATION_PAUSED: save_progress()
 	if what==NOTIFICATION_WM_GO_BACK_REQUEST:
-		if scene=="choose":
-			legacy=false
+		if scene=="plaza":
+			if online.compass.sheet!="":online.compass.reset(online)
+			elif not online.roam:online.social("roam",hud.chat_field)
+			else:online.compass.action(online,"tools")
+		elif scene=="life" and online.active:
+			if gate.open:gate.open=false
+			else:online.social("enter",hud.chat_field)
+		elif scene=="choose":
 			menu()
 		elif scene=="title":
 			save_progress()
