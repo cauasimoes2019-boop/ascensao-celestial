@@ -4,6 +4,8 @@ var streams={}
 var voices=[]
 var next=0
 func _ready():
+	add_child(theme)
+	theme.volume_db=-17
 	for i in 5:
 		var player=AudioStreamPlayer.new()
 		add_child(player)
@@ -32,6 +34,7 @@ func _ready():
 		streams[key]=sample
 
 func play(key):
+	if AudioServer.get_driver_name()=="Dummy":return
 	var voice=voices[next]
 	voice.stream=streams[key]
 	voice.play()
@@ -41,9 +44,7 @@ var theme=AudioStreamPlayer.new()
 var phrase=0
 var beat=0.
 func score(dt,enabled):
-	if not theme.get_parent():
-		add_child(theme)
-		theme.volume_db=-17
+	if AudioServer.get_driver_name()=="Dummy":return
 	if not enabled:
 		if theme.playing:theme.stop()
 		beat=0.
@@ -56,3 +57,9 @@ func score(dt,enabled):
 	theme.play()
 	beat=[.65,.65,1.3,.65,.65,.65,.65,1.95][phrase%8]
 	phrase=(phrase+1)%notes.size()
+func _exit_tree():
+	theme.stop()
+	theme.stream=null
+	for player in voices:
+		player.stop()
+		player.stream=null
