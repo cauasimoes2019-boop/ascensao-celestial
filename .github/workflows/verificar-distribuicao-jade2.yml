@@ -1,0 +1,46 @@
+name: Verificar distribuição Jade Nova
+on:
+  push:
+    branches: [main]
+    paths: ['jade2/**', '.github/workflows/verificar-distribuicao-jade2.yml']
+  workflow_dispatch:
+permissions: {}
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verificar APK oficial e conteúdo público assinado
+        run: |
+          set -eu
+          curl -fsSL --retry 3 'https://github.com/cauasimoes2019-boop/ascensao-celestial/releases/download/v0.8.0/Ascensao-Celestial-Jade-Nova-0.8.0.apk' -o jogo.apk
+          echo '921675683268b9ce0316b92b3e2d24266c26b86b0bb012aa3d8fbecc0e603179  jogo.apk' | sha256sum -c -
+          curl -fsSL --retry 3 'https://raw.githubusercontent.com/cauasimoes2019-boop/ascensao-celestial/main/jade2/canal.json' -o canal.json
+          cat > updates.pub <<'PEM'
+          -----BEGIN PUBLIC KEY-----
+          MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAwQJNM00S93o2f8CPzVul
+          7043hlnCjILi0+oJm16VKZpkKvW4I8Z+ZhxrhjKNBo/VI7FJQZLDOGtFJGyZ55L3
+          ECv4vvUTpClYkErJWfjzPkncIiDzXWZ8Y6vcRlbmx1a1nsWreN4EHr5mRFkxrrGG
+          OoV6ognFgOc5bY8oH0FQNwL0SuzYf6fxXo9qtCjjsP0jBHUad56B12Gme8VvqhhQ
+          XaxkxVoG6bocWPH+wZoZPMkRNAitJOJ8IJl3FvBEsZe1BvAvFkTy8L8KjNijAzKc
+          daI6z9oERSC3d9mLQxWa+RQvVg70hr4kqDDF5Ck3pZB/aOYuEYgHSS3dDMO69UIY
+          dVZOMyzbFQihSo+tmHCwQeMzi3WXSbmW6YfgyUaWLzPB/YLqJHh3M6U2KgkANBog
+          lWEXFv0twhRSk38/iS0EiQqH1lY69RO4DLVWjvucyWUJt3s87ClMIr/G9tyM0PN/
+          F6BgHbeEMf9hRdiAIdpUZEyyeouxauTYHfpXKVObmtwTAgMBAAE=
+          -----END PUBLIC KEY-----
+          PEM
+          python - <<'PY'
+          import base64, hashlib, json, pathlib, subprocess, urllib.request
+          doc=json.loads(pathlib.Path('canal.json').read_text())
+          payload=doc['payload'].encode()
+          pathlib.Path('payload.json').write_bytes(payload)
+          pathlib.Path('signature.bin').write_bytes(base64.b64decode(doc['signature'],validate=True))
+          subprocess.run(['openssl','dgst','-sha256','-verify','updates.pub','-signature','signature.bin','payload.json'],check=True)
+          m=json.loads(payload)
+          assert m['app']=='br.celestial.mirante.jade.nova' and m['engine']==3 and isinstance(m['build'],int) and m['build']>=800
+          url='https://raw.githubusercontent.com/cauasimoes2019-boop/ascensao-celestial/main/jade2/jade-'+str(m['build'])+'.pck'
+          with urllib.request.urlopen(url,timeout=30) as r:
+              data=r.read(32*1024*1024+1)
+          assert len(data)==m['bytes'] and hashlib.sha256(data).hexdigest()==m['sha256']
+          print('APK + SIGNED PUBLIC CHANNEL PASS')
+          PY
