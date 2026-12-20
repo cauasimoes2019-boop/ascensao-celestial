@@ -1,4 +1,5 @@
 extends RefCounted
+const R=preload("res://rhythm.gd")
 const Trail=preload("res://trail.gd")
 const Asc=preload("res://ascension.gd")
 const INK=Color("081c2bf2")
@@ -44,9 +45,12 @@ func tick(o,dt):
 	swing=maxf(0,swing-dt)
 	arrow=maxf(0,arrow-dt)
 	flash=maxf(0,flash-dt)
+	if o.drive.charging>=0 and o.drive.buildup>=1.1:
+		o.drive.charging=-1
+		o.social("release",o.g.hud.chat_field)
 	if hold>=0 and repeat<=0 and o.roam and sheet=="" and o.zone:
 		o.social("strike",o.g.hud.chat_field)
-		repeat=.62
+		repeat=R.DELAY[int(o.hero.weapon)]+.045
 func clear_nodes():
 	for n in nodes:
 		if is_instance_valid(n):n.queue_free()
@@ -98,7 +102,7 @@ func modal(h,o,t):
 		for i in 5:
 			h.diamond(Vector2(x+56,y+139+67*i),10,h.JADE if i<t.step else h.GOLD,i<=t.step)
 			h.txt(lines[i],x+85,y+146+67*i,22,h.GOLD if i==t.step else h.CREAM)
-		h.txt("Explore os 9 santuários para receber 90 pedras. A fonte azul restaura a vida.",x+34,y+479,20,h.JADE)
+		h.txt("Segure Potência para romper a guarda. Defenda no impacto e revide.",x+34,y+479,20,h.JADE)
 		h.button(Rect2(x+34,y+519,450,65),"Mostrar objetivos" if t.hidden else "Ocultar objetivos","trail/guide",false,21)
 		h.button(Rect2(x+510,y+519,470,65),"Retomar","trail/close",true,21)
 	else:
@@ -141,7 +145,9 @@ func draw(h,o):
 	if not field:
 		h.button(Rect2(h.w-338,h.h-107,306,76),"Ir à Floresta" if step<3 else "Explorar regiões","trail/go1" if step<3 else "trail/map",true,23)
 		return
-	var dist=pos.distance_to(Trail.CENTER)
+	var d=o.drive
+	var dist=pos.distance_to(d.aim)
+	var weapon=int(o.hero.weapon)
 	h.box(Rect2(28,98,284,151),INK,LINE)
 	h.txt("Vida  %d / 100"%e[2],44,127,19,h.JADE)
 	h.box(Rect2(44,138,250,7),LINE)
@@ -152,19 +158,21 @@ func draw(h,o):
 	if e[6]>0:hint="Recuperando • %d s"%ceili(e[6])
 	elif e[0]<=0:hint="Retorno • %d s"%ceili(e[4])
 	elif o.flying:hint="Pouse para atacar"
-	elif e[3]>0 and e[3]<1:hint="Esquive agora!"
-	elif dist>4:hint="Aproxime-se da fera"
-	elif dist>2:hint="Use Projétil"
+	elif d.riposte>0:hint="Revide agora!"
+	elif e[3]>0 and e[3]<.8:hint=["Mordida","Investida","Onda"][d.attack_id]+" • defenda!"
+	elif e.size()>=20 and e[12]>0:hint="Guarda • use Potência"
+	elif dist>5.2:hint="Aproxime-se da fera"
+	elif dist>R.REACH[weapon]:hint="Use Projétil"
 	elif e[3]>0:hint="Ataque em %.1f s"%e[3]
 	h.txt(hint,44,232,19,h.CREAM)
 	var origin=Vector2(50,273)
 	h.box(Rect2(28,258,226,138),INK,LINE)
-	h.diamond(origin+Trail.CENTER*16,7,h.GOLD,true)
+	h.diamond(origin+d.aim*16,7,h.GOLD,true)
 	h.diamond(origin+Trail.SHRINE*16,7,h.GOLD,not sealed)
 	h.draw_circle(origin+Trail.SPRING*16,6,Color("68e3ec"))
 	for row in o.people:
 		if row[10]==o.zone:h.draw_circle(origin+Vector2(row[2],row[3])*16,5,h.JADE if row[0]==o.local_id else h.CREAM)
-	var goal=Trail.CENTER
+	var goal=d.aim
 	if pin=="spring" or e[2]<30:goal=Trail.SPRING
 	elif step>=3 and pin=="shrine" and not sealed:goal=Trail.SHRINE
 	var delta=(goal-pos).rotated(o.turn)
@@ -174,14 +182,33 @@ func draw(h,o):
 		h.draw_colored_polygon(PackedVector2Array([tip+dir*17,tip-dir*10+dir.orthogonal()*11,tip-dir*5,tip-dir*10-dir.orthogonal()*11]),Color("68e3ec") if goal==Trail.SPRING else h.GOLD)
 	if pos.distance_to(Trail.SHRINE)<=1.35 and not sealed:h.button(Rect2(h.w*.5-150,h.h-110,300,68),"Ativar santuário","trail/shrine",true,21)
 	elif pos.distance_to(Trail.SPRING)<=1.35:h.button(Rect2(h.w*.5-150,h.h-110,300,68),"Beber da fonte","trail/spring",true,21)
-	if e[0]>0 and not o.g.camera.is_position_behind(Vector3.UP):
-		var aim=o.g.camera.unproject_position(Vector3.UP)
+	var target=R.world(d.aim)+Vector3.UP*.86
+	if (e[0]>0 or flash>0) and not o.g.camera.is_position_behind(target):
+		var aim=o.g.camera.unproject_position(target)
 		if arrow>0 and o.avatars.has(o.local_id):
 			var start=o.g.camera.unproject_position(o.avatars[o.local_id].position+Vector3.UP)
-			h.draw_circle(start.lerp(aim,1.-arrow/.32),10,h.JADE)
-		if e[3]>0 and e[3]<1:h.draw_arc(aim,70+e[3]*38,0,TAU,48,Color("ff8653"),5)
-		if flash>0:h.txt("−%d"%damage,aim.x,aim.y-68+flash*60,27,h.GOLD,true)
+			h.draw_line(start.lerp(aim,maxf(0.,.76-arrow/.32)),start.lerp(aim,1.-arrow/.32),h.JADE,5,true)
+			h.draw_circle(start.lerp(aim,1.-arrow/.32),8,h.CREAM)
+		if e[3]>0 and e[3]<.85:
+			var hot=Color("ff905d") if e[3]>.28 else h.GOLD
+			h.draw_arc(aim,46+e[3]*66,0,TAU,48,hot,4,true)
+			h.draw_arc(aim,46,0,TAU,48,hot,1,true)
+		if d.effect>0:
+			var f=1.-d.effect/.23
+			for i in 10:
+				var dir=Vector2.RIGHT.rotated(i*TAU/10+.17)
+				var reach=38.+(i%3)*16.
+				h.draw_line(aim+dir*(8+f*reach),aim+dir*(reach+f*14),h.GOLD if i%2 else h.JADE,3.*(1.-f)+.5,true)
+		if flash>0:
+			h.txt("−%d"%damage,aim.x+25,aim.y-95+flash*80,31,h.GOLD,true)
+			if d.combo>1:h.txt(R.FINISH[weapon] if d.combo==5 else "%d golpes"%d.combo,aim.x,aim.y-35,20,h.CREAM,true)
+	if d.hurt>0:h.box(Rect2(2,2,h.w-4,h.h-4),Color(1,.16,.04,d.hurt*.28),Color("ef8165"))
+	if d.charging>=0:
+		h.box(Rect2(h.w-385,h.h-347,342,11),LINE)
+		h.box(Rect2(h.w-385,h.h-347,342*minf(1.,d.buildup),11),h.GOLD if d.buildup>=.5 else h.JADE)
 	h.button(Rect2(h.w-204,h.h-133,174,100),"Pousar" if o.flying else "Golpear","trail/fly" if o.flying else "social/strike",true,24)
-	h.button(Rect2(h.w-392,h.h-132,174,88),"Esquivar","social/roll",false,22)
+	h.button(Rect2(h.w-392,h.h-132,174,88),"Esquivar" if d.cooldown<=0 else "%.1f s"%d.cooldown,"social/roll",false,22)
 	h.button(Rect2(h.w-204,h.h-232,174,86),"Projétil","social/bolt",false,22)
-	h.button(Rect2(h.w-392,h.h-232,174,86),"Curar grupo","trail/heal",false,20)
+	h.button(Rect2(h.w-392,h.h-232,174,86),"Defesa" if d.last_guard<=0 else "%.1f s"%d.last_guard,"social/guard",d.guard>0,21)
+	h.button(Rect2(h.w-204,h.h-329,174,82),"Potência","social/windup",d.charging>=0,21)
+	h.button(Rect2(h.w-392,h.h-329,174,82),"Curar grupo" if e.size()<20 or e[18]<=0 else "Cura %.0f s"%ceil(e[18]),"trail/heal",false,20)

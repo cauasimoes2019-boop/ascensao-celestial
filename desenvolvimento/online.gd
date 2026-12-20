@@ -154,7 +154,7 @@ func _process(dt):
 		return
 	if ws.get_ready_state()!=WebSocketPeer.STATE_OPEN: return
 	if not logged:
-		send({"t":"auth","v":VERSION,"build":1000,"ticket":ticket,"recover":recovery})
+		send({"t":"auth","v":VERSION,"build":1100,"ticket":ticket,"recover":recovery})
 		logged=true
 	while ws.get_available_packet_count()>0:
 		clock=0
@@ -174,9 +174,6 @@ func _process(dt):
 				top=m.top
 			"plaza":
 				var next=m.get("encounter",[])
-				if next.size() and encounter.size() and next[0]<encounter[0] and next[1]==encounter[1]:
-					compass.flash=.55
-					compass.damage=encounter[0]-next[0]
 				encounter=next
 				people=m.list
 				price=int(m.get("bid",0))
@@ -198,6 +195,7 @@ func _process(dt):
 								g.land.pet.hide()
 								g.land.guide.hide()
 								compass.landmarks(g)
+					if a[0]==local_id:drive.receive(self,a,next)
 			"chat":
 				if muted:continue
 				messages.append(m.line)
@@ -275,7 +273,19 @@ var selected=0
 var channel=0
 const CHANNELS=["Global","Região","Seita","Grupo","Privado"]
 func social(op,field):
-	if op=="strike":compass.swing=.31
+	if op in ["strike","release","bolt"]:
+		if encounter.size()>=20 and (encounter[0]<=0 or drive.hp<=0 or flying):return
+		compass.swing=.45 if op=="release" else .22 if op=="bolt" else minf(.35,R.DELAY[int(hero.weapon)]-.03)
+		if op=="release":drive.trace=.46
+		g.audio.play("wind")
+	if op=="guard":
+		if drive.last_guard>0 or flying:return
+		drive.charging=-1
+		drive.guard=.75
+		drive.last_guard=1.25
+		compass.hold=-1
+		compass.swing=0.
+		g.audio.play("ring")
 	if op=="bolt":compass.arrow=.32
 	if op=="travel":
 		roam=true
@@ -383,15 +393,23 @@ func plaza(h,field):
 
 var avatars={}
 var roam=false
+const R=preload("res://rhythm.gd")
+var drive=preload("res://stride.gd").new()
 var turn=0.
 var step_timer=0.
 var moving=false
 var overview=false
 func motion(jump=false,roll=false):
 	var v=g.stick.rotated(-turn)
-	send({"t":"social","op":"move","x":v.x,"y":v.y,"jump":jump,"roll":roll})
+	if roll and drive.cooldown<=0:
+		if v.length()<.1:v=Vector2.DOWN.rotated(-turn)
+		drive.charging=-1
+		drive.evade(v)
+		g.audio.play("dash")
+	if jump and not drive.was_air and not flying:drive.vertical=5.
+	send({"t":"social","op":"move","seq":drive.stamp(),"x":v.x,"y":v.y,"jump":jump,"roll":roll})
 	moving=v.length()>.01
-	step_timer=.11
+	step_timer=.05
 var compass=preload("res://compass.gd").new()
 func roam_panel(h):
 	compass.draw(h,self)
@@ -399,6 +417,10 @@ func roam_panel(h):
 var shop=false
 var offer_id=""
 func clear_world():
+	drive.reset()
+	compass.swing=0.
+	compass.flash=0.
+	compass.arrow=0.
 	compass.hold=-1
 	compass.clear_nodes()
 	if is_instance_valid(enemy):enemy.queue_free()
@@ -408,9 +430,11 @@ func clear_world():
 func world(dt):
 	compass.tick(self,dt)
 	g.hero.hide()
-	g.camera.position=Vector3(3.2,9.5,11)
-	g.camera.fov=43
-	g.camera.look_at(Vector3(3.2,0,0))
+	if not roam:
+		g.camera.position=Vector3(3.2,9.5,11)
+		g.camera.fov=43
+		g.camera.look_at(Vector3(3.2,0,0))
+		drive.framed=false
 	if roam:
 		step_timer-=dt
 		if step_timer<=0 and (g.stick.length()>.01 or moving):motion()
@@ -422,9 +446,17 @@ func world(dt):
 		enemy.visible=encounter[0]>0
 		enemy.scale=Vector3.ONE*(1.78 if encounter.size()>=9 and encounter[8] else 1.38)
 		enemy.animate(g.time)
+		var threat=R.world(drive.aim)
+		var direction=(R.world(drive.point)-threat).normalized()
+		var recoil=sin(PI*drive.effect/.23)*(.32 if drive.kind in ["counter","finish","break"] else .14)
+		var lunge=sin(PI*drive.enemy_strike/.32)*.54
+		enemy.position=enemy.position.lerp(threat+direction*(lunge-recoil),1.-exp(-dt*30.))
+		enemy.rotation.x=clampf(recoil*1.6-lunge*.62,-.5,.5)
+		enemy.rotation.z=.12*sin(g.time*17.)*drive.effect*4.
+		if encounter[3]>0 and encounter[3]<.6:enemy.body.position.y-=.09*sin(PI*encounter[3]/.6)
 		if avatars.has(local_id):
 			var focus=avatars[local_id].position
-			enemy.rotation.y=atan2(focus.x,focus.z)
+			enemy.rotation.y=atan2(focus.x-enemy.position.x,focus.z-enemy.position.z)
 	var seen={}
 	for row in people:
 		if row.size()>10 and row[10]!=zone:continue
@@ -465,15 +497,29 @@ func world(dt):
 				else:spirit.position=Vector3(.86,0,-.58)
 		if a.has_node("Spirit"):a.get_node("Spirit").animate(g.time)
 		a.rig.position.y=.76 if pet.size()==4 and pet[3] else 0.
+		var self_player=id==local_id and roam
 		var delta=pos-a.position
-		if delta.length()>.02:a.rotation.y=atan2(delta.x,delta.z)
-		a.position=a.position.move_toward(pos,dt*4.5)
-		if id==local_id and compass.swing>0:a.rotation.y=atan2(-pos.x,-pos.z)
-		a.pose(g.time,1. if delta.length()>.03 else 0.,compass.swing if id==local_id else 0.,row[15] if row.size()>15 else 0.,0)
-		if roam and id==local_id:
-			g.camera.position=a.position+(Vector3(0,2.6,4.4) if g.path.data.close else Vector3(0,5.1,5.4)).rotated(Vector3.UP,turn)
-			g.camera.look_at(a.position+Vector3.UP*.8)
-			g.camera.fov=55
+		var rate=minf(1.,delta.length()*5.)
+		if self_player:
+			var input=g.stick.rotated(-turn) if not hero.rest else Vector2.ZERO
+			drive.step(dt,input,R.rate(hero.get("mount",false),flying),pos.y)
+			var predicted=R.world(drive.point)
+			predicted.y=maxf(drive.jump,pos.y)
+			a.position.x=predicted.x
+			a.position.z=predicted.z
+			a.position.y=lerpf(a.position.y,predicted.y,1.-exp(-dt*30.))
+			delta=Vector3(drive.velocity.x,0,drive.velocity.y)
+			rate=drive.velocity.length()/R.SPEED
+		else:a.position=a.position.lerp(pos,1.-exp(-dt*15.))
+		var swing=compass.swing if self_player else row[18] if row.size()>18 else 0.
+		var guard=drive.guard if self_player else row[19] if row.size()>19 else 0.
+		var heavy=drive.trace>0 if self_player else row.size()>20 and row[20]=="release"
+		var charging=self_player and drive.charging>=0
+		if zone and (swing>0 or guard>0 or charging):delta=R.world(drive.aim)-a.position
+		if Vector2(delta.x,delta.z).length()>.025:a.rotation.y=lerp_angle(a.rotation.y,atan2(delta.x,delta.z),1.-exp(-dt*(34. if swing>0 else 18.)))
+		var roll=drive.dash if self_player else row[15]
+		a.field_pose(g.time,rate,swing,roll,guard,drive.hurt if self_player else 0.,heavy,a.position.y>.06,drive.vertical>0,drive.landing if self_player else 0.,charging,row.size()>21 and row[21]<=0,drive.freeze if self_player else 0.,drive.combo)
+		if self_player:drive.camera(self,a,dt)
 	for id in avatars.keys():
 		if not seen.has(id):
 			avatars[id].queue_free()

@@ -1,4 +1,5 @@
 extends SceneTree
+const Rhythm=preload("res://rhythm.gd")
 const Trail=preload("res://trail.gd")
 const Dojo=preload("res://dojo.gd")
 var listener=TCPServer.new()
@@ -77,7 +78,7 @@ func handle(c,m):
 	if not m is Dictionary: return
 	if c.key=="":
 		if m.get("t")=="status":
-			send(c,{"t":"status","count":sessions.size(),"build":1000})
+			send(c,{"t":"status","count":sessions.size(),"build":1100})
 			return
 		var token=m.get("ticket","")
 		if m.get("t")!="auth" or m.get("v") not in [700.,800.] or not token is String or token.length()!=64:
@@ -97,7 +98,8 @@ func handle(c,m):
 		if sessions.has(key) or (not profiles.has_section(key) and profiles.get_sections().size()>=1500):
 			c.ws.close(1008)
 			return
-		c.modern=m.get("build")==1000.
+		c.fluid=m.get("build")==1100. and m.v==800.
+		c.modern=m.get("build")==1000. or c.fluid
 		c.protocol=int(m.v)
 		c.key=key
 		sessions[key]=1
@@ -424,6 +426,7 @@ func act(c,m):
 	persist(c,p)
 
 var frontier=preload("res://frontier.gd").new()
+var last_legacy=0.
 var sync=0.
 func companion(p):
 	if not p.has("life") or p.life.jade.pet<0:return []
@@ -441,22 +444,31 @@ func plaza(dt):
 		if c.get("fly",false):
 			c.alt=1.7
 			c.velocity=0.
-		if not c.hero.rest and Time.get_ticks_msec()<c.get("until",0):
+		if c.get("fluid",false):
+			var active=Time.get_ticks_msec()<c.get("until",0)
+			if not c.hero.rest and c.get("health",100)>0 and (active or c.dash>0):
+				var velocity=c.evade*9. if c.dash>0 else c.walk*Rhythm.rate(c.hero.get("mount",false),c.get("fly",false))
+				var point=Rhythm.clamp_point(Vector2(c.x,c.y)+velocity*minf(dt,.1))
+				c.x=point.x
+				c.y=point.y
+		elif not c.hero.rest and Time.get_ticks_msec()<c.get("until",0):
 			var delta=c.walk*minf(.1,dt)*(9. if c.dash>0 else (5. if c.get("fly",false) else (4. if c.hero.get("mount",false) else 3.)))
 			c.x=clampf(c.x+delta.x,0.,11.)
 			c.y=clampf(c.y+delta.y,0.,7.)
 	sync+=dt
-	if sync<.2:return
+	if sync<.062:return
 	sync=0.
 	var now=Time.get_ticks_msec()/1000.
 	frontier.tick(clients,now)
 	settle()
+	var slow=now-last_legacy>=.195
+	if slow:last_legacy=now
 	var rows=[]
 	for c in clients.values():
 		if not c.get("inside",false) or c.play:continue
-		rows.append([c.id,display(c.key),c.x,c.y,c.hero.level,c.hero.sect,c.team,c.score,c.hero.weapon,c.hero.offer,c.zone,c.wild,c.hero.karma,c.hero.get("life",{}).get("look",[]),c.get("alt",0.),c.get("dash",0.),c.get("fly",false),companion(c.hero)])
+		rows.append([c.id,display(c.key),c.x,c.y,c.hero.level,c.hero.sect,c.team,c.score,c.hero.weapon,c.hero.offer,c.zone,c.wild,c.hero.karma,c.hero.get("life",{}).get("look",[]),c.get("alt",0.),c.get("dash",0.),c.get("fly",false),companion(c.hero),maxf(0.,c.get("anim_until",0.)-now),maxf(0.,c.get("guard_until",0.)-now),c.get("style",""),c.get("health",100),c.get("ack",0)])
 	for c in clients.values():
-		if c.get("inside",false) and not c.play:send(c,{"t":"plaza","encounter":frontier.snap(c,now),"list":rows,"id":c.id,"bid":lot(),"left":seconds_left()})
+		if c.get("inside",false) and not c.play and (slow or c.get("fluid",false)):send(c,{"t":"plaza","encounter":frontier.snap(c,now),"list":rows,"id":c.id,"bid":lot(),"left":seconds_left()})
 func social(c,m):
 	if c.play or c.room!="":return
 	var op=m.get("op","")
@@ -485,7 +497,9 @@ func social(c,m):
 				return
 			p.trail.zone=int(z)
 			if z==1 and p.trail.step<=1:p.trail.step=2
-			if persist(c,p):Trail.destination(c,int(z))
+			if persist(c,p):
+				Rhythm.clear(c)
+				Trail.destination(c,int(z))
 			return
 		var msg=Trail.act(c,p,op,int(Time.get_unix_time_from_system()))
 		if p!=c.hero:
@@ -513,10 +527,15 @@ func social(c,m):
 			c.x=5
 			c.y=4
 		"leave":
+			Rhythm.clear(c)
 			c.wild=false
 			c.inside=false
 			c.team=0
-		"strike","bolt","heal":
+		"windup","guard","cancel":
+			if op=="guard" and c.get("block_cd",0.)>Time.get_ticks_msec()/1000.:return
+			if c.get("fluid",false):Rhythm.prep(c,op,Time.get_ticks_msec()/1000.)
+		"strike","bolt","heal","release":
+			if op=="release" and not c.get("fluid",false):return
 			if c.protocol!=800:return
 			for player in frontier.act(c,op,clients,Time.get_ticks_msec()/1000.):
 				var spoils=player.hero.duplicate(true)
@@ -532,6 +551,9 @@ func social(c,m):
 				if area.event==1:spoils.coin+=10
 				if area.event==2:spoils.ore+=3
 				if area.event==3:spoils.asc.gems[c.zone-1]+=2
+				spoils.life.coin=spoils.coin
+				spoils.life.ore=spoils.ore
+				spoils.life.journey.xp=spoils.dao.duplicate()
 				var war_hit=orders.hunt(player.key,c.zone-1,int(Time.get_unix_time_from_system()))
 				var saved=profiles.encode_to_text() if war_hit else ""
 				if war_hit:orders.write(profiles)
@@ -558,11 +580,18 @@ func social(c,m):
 				moved.trail.step=2 if c.zone==1 else 1
 				persist(c,moved)
 			c.walk=vec.limit_length()
+			if c.fluid and typeof(m.get("seq"))==TYPE_FLOAT and m.seq>=0 and m.seq<100000000:c.ack=int(m.seq)
 			c.until=Time.get_ticks_msec()+320
 			if m.get("jump")==true and c.get("alt",0.)==0:c.velocity=5.
 			if m.get("roll")==true and c.get("cooldown",0.)==0:
-				c.dash=.35
-				c.cooldown=1.8
+				if c.fluid:
+					c.evade=vec.normalized() if vec.length()>.1 else Vector2.DOWN
+					c.dash=Rhythm.DASH
+					c.cooldown=Rhythm.DASH_CD
+					c.guard_until=0.
+				else:
+					c.dash=.35
+					c.cooldown=1.8
 		"walk":
 			if c.hero.rest or Time.get_ticks_msec()<c.next_step:return
 			c.next_step=Time.get_ticks_msec()+140

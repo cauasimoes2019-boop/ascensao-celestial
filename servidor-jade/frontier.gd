@@ -1,16 +1,20 @@
 extends RefCounted
+const R=preload("res://rhythm.gd")
 var areas={}
 func area(zone):
 	if not areas.has(zone):
 		var hp=110+zone*35
-		areas[zone]={"elite":false,"event":0,"round":0,"hp":hp,"max":hp,"hit":{},"counter":0.,"respawn":0.,"harvest":0.}
+		areas[zone]={"pos":R.CENTER,"stun":0.,"guard":0.,"clock":0.,"pattern":0,"moving":false,"elite":false,"event":0,"round":0,"hp":hp,"max":hp,"hit":{},"counter":0.,"respawn":0.,"harvest":0.}
 	return areas[zone]
 func snap(c,now):
 	if not c.zone:return []
 	var a=area(c.zone)
-	return [a.hp,a.max,c.get("health",100),maxf(0.,a.counter-now),maxf(0.,a.respawn-now),maxf(0.,a.harvest-now),maxf(0.,c.get("revive",0.)-now),a.event,a.elite]
+	var frame=[a.hp,a.max,c.get("health",100),maxf(0.,a.counter-now),maxf(0.,a.respawn-now),maxf(0.,a.harvest-now),maxf(0.,c.get("revive",0.)-now),a.event,a.elite]
+	if c.get("fluid",false):
+		frame.append_array([a.pos.x,a.pos.y,a.pattern,maxf(0.,a.guard-now),maxf(0.,c.get("guard_until",0.)-now),maxf(0.,c.get("riposte",0.)-now),c.get("impact",[]),maxf(0.,c.get("block_cd",0.)-now),maxf(0.,c.get("strike",0.)-now),maxf(0.,c.get("healing",0.)-now),maxf(0.,a.stun-now)])
+	return frame
 func near(c):
-	return Vector2(c.x,c.y).distance_to(Vector2(5.5,3.5))
+	return Vector2(c.x,c.y).distance_to(area(c.zone).pos if c.get("fluid",false) else R.CENTER)
 func act(c,op,clients,now):
 	if not c.zone or c.hero.rest or c.get("revive",0.)>now:return []
 	var a=area(c.zone)
@@ -23,15 +27,24 @@ func act(c,op,clients,now):
 				b.health=mini(100,b.get("health",100)+25)
 		return []
 	if a.hp<=0 or now<c.get("strike",0.) or c.get("fly",false):return []
-	if near(c)>(4. if op=="bolt" else 2.):return []
-	c.strike=now+(1.4 if op=="bolt" else .58)
-	var combo=1 if now>c.get("chain",0.) else 1+c.get("combo",0)%3
-	c.combo=combo
-	c.chain=now+1.8
-	var damage=10+combo*2+c.hero.level/3+c.hero.forge+int(op=="bolt")*6
+	var damage=0
+	if c.get("fluid",false):
+		damage=R.hit(c,a,op,now)
+		if not damage:return []
+	else:
+		if op not in ["bolt","strike"] or near(c)>(4. if op=="bolt" else 2.):return []
+		c.strike=now+(1.4 if op=="bolt" else .58)
+		c.combo=1 if now>c.get("chain",0.) else 1+c.get("combo",0)%3
+		c.chain=now+1.8
+		damage=10+c.combo*2+int(op=="bolt")*6
+	damage+=c.hero.level/3+c.hero.forge
 	if c.hero.get("trail",{}).get("blessing",false):damage+=3
 	damage+=preload("res://ascension.gd").stats(c.hero)[0]
 	if c.zone>1+c.hero.level/9:damage=maxi(2,damage/2)
+	if c.get("fluid",false):
+		if c.effect=="block":damage=maxi(1,damage/4)
+		c.serial=c.get("serial",0)+1
+		c.impact=[c.serial,mini(a.hp,damage),c.combo,c.effect]
 	a.hp=maxi(0,a.hp-damage)
 	a.hit[c.key]=now
 	if not a.counter:a.counter=now+3
@@ -41,7 +54,7 @@ func act(c,op,clients,now):
 		if peer.inside and not peer.play and peer.zone==c.zone and a.hit.has(peer.key) and a.hit[peer.key]+15>=now and peer.get("health",100)>0:awarded.append(peer)
 	a.hit.clear()
 	a.counter=0.
-	a.respawn=now+45
+	a.respawn=now+(16 if c.get("fluid",false) else 45)
 	return awarded
 func tick(clients,now):
 	for z in areas:
@@ -53,17 +66,53 @@ func tick(clients,now):
 			a.max=(110+z*35)*(2 if a.elite else 1)
 			a.hp=a.max
 			a.respawn=0.
+		var dt=clampf(now-a.clock,0.,.12)
+		a.clock=now
+		if a.hp<=0:continue
+		var target=null
+		var closest=100.
+		var legacy=false
+		for b in clients.values():
+			if not b.inside or b.play or b.zone!=z or b.get("health",100)<=0:continue
+			if not b.get("fluid",false):legacy=true
+			if a.hit.get(b.key,-100.)+15<now or b.hero.rest:continue
+			var dist=near(b)
+			if dist<closest:
+				closest=dist
+				target=b
+		if legacy:a.pos=R.CENTER
+		elif target==null:a.pos=a.pos.move_toward(R.CENTER,dt*2.)
+		elif a.stun<=now and a.counter-now>.58 and closest>1.18:
+			a.pos=a.pos.move_toward(Vector2(target.x,target.y),minf(closest-1.18,dt*(2.7 if a.pattern==1 else 1.6)))
 		if not a.counter or now<a.counter:continue
 		var any=false
 		for c in clients.values():
 			if not c.inside or c.play or c.zone!=z or not a.hit.has(c.key) or a.hit[c.key]+15<now:continue
 			any=true
-			if near(c)>3.2 or c.get("dash",0.)>0 or c.get("alt",0.)>.6 or c.get("health",100)==0:continue
-			c.health=maxi(0,c.get("health",100)-18-z*2-6*int(a.elite)-4*int(a.event==3))
+			var modern=c.get("fluid",false)
+			var radius=[2.4,2.9,3.35][a.pattern] if modern else 3.2
+			if near(c)>radius or c.get("dash",0.)>0 or c.get("alt",0.)>.6 or c.get("health",100)==0:continue
+			var amount=18+z*2+6*int(a.elite)+4*int(a.event==3)
+			if modern:
+				amount+=a.pattern*2
+				if c.get("guard_until",0.)>=now:
+					if c.guard_until-now>=.47:
+						c.riposte=now+1.6
+						c.strike=now
+						amount=0
+					else:amount=maxi(1,amount/5)
+				elif a.pattern==1:
+					var point=Vector2(c.x,c.y)
+					var pushed=R.clamp_point(point+a.pos.direction_to(point)*.68)
+					c.x=pushed.x
+					c.y=pushed.y
+			c.health=maxi(0,c.get("health",100)-amount)
 			if not c.health:
 				c.revive=now+8
 				a.hit.erase(c.key)
-		a.counter=now+3 if any else 0.
+		a.pattern=(a.pattern+1)%3
+		a.guard=now+.95 if any and a.pattern==2 else 0.
+		a.counter=now+([2.7,2.25,3.2][a.pattern] if not legacy else 3.) if any else 0.
 		if not any:
 			a.hit.clear()
 			a.hp=a.max

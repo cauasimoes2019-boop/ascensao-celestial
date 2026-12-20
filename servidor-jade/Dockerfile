@@ -7,6 +7,6 @@ COPY --from=fetch /godot /usr/bin/godot
 WORKDIR /app
 COPY *.gd project.godot ./
 COPY servidor/server.gd servidor/server.gd
-COPY backup-pre100.sh backup-pre100.sh
+COPY backup-pre110.sh backup-pre110.sh
 ENV XDG_DATA_HOME=/data HOME=/tmp JADE_DEPLOY=railway
-ENTRYPOINT ["sh","-ec","test -d /data && sh /app/backup-pre100.sh /data && chown 10001:10001 /data && exec setpriv --reuid=10001 --regid=10001 --clear-groups godot --headless --max-fps 60 --single-threaded-scene --script servidor/server.gd"]
+ENTRYPOINT ["sh","-ec","test -d /data && sh /app/backup-pre110.sh /data && chown 10001:10001 /data && exec setpriv --reuid=10001 --regid=10001 --clear-groups godot --headless --max-fps 60 --single-threaded-scene --script servidor/server.gd"]
