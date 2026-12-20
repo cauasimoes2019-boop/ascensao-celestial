@@ -13,6 +13,9 @@ var trail
 var aura
 var crown
 var weapon=0
+var special
+var style=""
+const Forms=preload("res://forms.gd")
 var current=""
 var red=false
 var in_lotus=false
@@ -151,6 +154,7 @@ func customize(face,hair,dye,fabric,tone,build):
 	scale_body=build
 	rig.scale=[Vector3.ONE,Vector3(.86,1.01,.94),Vector3(1.13,1.02,1.06)][build]
 func equip(k):
+	if weapon!=k:Forms.arm(self,k)
 	weapon=k
 	for i in gear.size():gear[i].visible=i==k and not in_lotus
 func clip(name,speed=1.,fade=.1,restart=false):
@@ -173,7 +177,11 @@ func pose(t,run,attack,dash,guard,damage=0.0,finish=0,heavy=false,combo=0):
 	elif attack>.001 or start:
 		if start or strike_clip=="":
 			strike_clip="Comet" if heavy else "Pierce" if combo==3 else "Crescent" if combo in [2,5] else "Strike"+str(weapon)
-		clip(strike_clip,1.65 if heavy else 1.52+weapon*.045,.045,start)
+		var move=Forms.motion(weapon,style)
+		if move!="":
+			if not anim.has_animation_library("Blade"):Forms.library(self)
+			clip("Blade/"+move,1.27,.045,start)
+		else:clip(strike_clip,1.65 if heavy else 1.52+weapon*.045,.045,start)
 	elif hurt:clip("Flinch",1.6,.05,true)
 	elif current=="Flinch" and anim.is_playing():pass
 	elif run>.1:clip("Run" if run>.57 else "Walk",1.,.105)
@@ -181,7 +189,7 @@ func pose(t,run,attack,dash,guard,damage=0.0,finish=0,heavy=false,combo=0):
 	else:clip("Breathe",1.,.16)
 	trail.visible=attack>.03 and attack<.94
 	trail.rotation.y=attack*2.1-1.05
-	trail.rotation.z=[.22,.035,.08,.78,-.21,-.4][weapon]
+	trail.rotation.z=[.22,.035,.08,.78,-.21,-.4,.04,1.39,.47,-.78,.14,-.29][weapon]
 	sparks.emitting=guard>0 or heavy and attack>0 or grade>1 and run==0
 	aura.visible=guard>0 or grade>=3
 	aura.rotation.y=t*.47

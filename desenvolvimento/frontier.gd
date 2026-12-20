@@ -1,4 +1,5 @@
 extends RefCounted
+const M=preload("res://martial.gd")
 const X=preload("res://expedition.gd")
 const Atlas=preload("res://continent.gd")
 const R=preload("res://rhythm.gd")
@@ -6,6 +7,10 @@ var areas={}
 func sector(c):
 	if c.get("site",-1)>=0:return 100+c.site*10+c.zone
 	if not c.get("continent",false) or not c.zone:return c.zone
+	if c.get("target",-1)>=0:
+		var pin=c.target
+		if pin%10==c.zone and pin<50 and Vector2(c.x,c.y).distance_to(area(pin).pos)<11.:return pin
+		c.target=-1
 	var best=INF
 	var key=c.zone
 	for i in 5:
@@ -39,6 +44,7 @@ func snap(c,now):
 	var frame=[a.hp,a.max,c.get("health",100),maxf(0.,a.counter-now),maxf(0.,a.respawn-now),maxf(0.,a.harvest-now),maxf(0.,c.get("revive",0.)-now),a.event,a.elite]
 	if c.get("fluid",false):
 		frame.append_array([a.pos.x,a.pos.y,a.pattern,maxf(0.,a.guard-now),maxf(0.,c.get("guard_until",0.)-now),maxf(0.,c.get("riposte",0.)-now),c.get("impact",[]),maxf(0.,c.get("block_cd",0.)-now),maxf(0.,c.get("strike",0.)-now),maxf(0.,c.get("healing",0.)-now),maxf(0.,a.stun-now)])
+	if c.get("duelist",false):frame.append(M.frame(c,a,now))
 	return frame
 func near(c):
 	return Vector2(c.x,c.y).distance_to(area(sector(c)).pos if c.get("fluid",false) else R.CENTER)
@@ -56,7 +62,10 @@ func act(c,op,clients,now):
 	if a.hp<=0 or now<c.get("strike",0.) or c.get("fly",false):return []
 	var damage=0
 	if c.get("fluid",false):
-		damage=R.hit(c,a,op,now)
+		if op=="art":
+			if not c.get("duelist",false):return []
+			damage=M.cast(c,a,clients,c.cast_slot,now)
+		else:damage=R.hit(c,a,op,now)
 		if not damage:return []
 	else:
 		if op not in ["bolt","strike"] or near(c)>(4. if op=="bolt" else 2.):return []
@@ -68,6 +77,7 @@ func act(c,op,clients,now):
 	if c.hero.get("trail",{}).get("blessing",false):damage+=3
 	damage+=preload("res://ascension.gd").stats(c.hero)[0]
 	if c.zone>1+c.hero.level/9:damage=maxi(2,damage/2)
+	if c.get("duelist",false):damage=M.resolve(c,a,op,now,damage)
 	if c.get("fluid",false):
 		if c.effect=="block":damage=maxi(1,damage/4)
 		c.serial=c.get("serial",0)+1
@@ -93,6 +103,9 @@ func tick(clients,now):
 			a.max=(110+(z%10)*35)*(2 if a.elite else 1)
 			a.hp=a.max
 			a.respawn=0.
+			a.posture=0
+			a.air=0.
+			a.broken=0.
 		var dt=clampf(now-a.clock,0.,.12)
 		a.clock=now
 		if a.hp<=0:continue
@@ -115,14 +128,14 @@ func tick(clients,now):
 		elif a.stun<=now and a.counter-now>.58 and closest>1.18:
 			var next=a.pos.move_toward(Vector2(target.x,target.y),minf(closest-1.18,dt*(2.7 if a.pattern==1 else 1.6)))
 			a.pos=X.slide(target.zone,target.site,a.pos,next) if z>=100 else next
-		if not a.counter or now<a.counter:continue
+		if not a.counter or now<a.counter or a.stun>now:continue
 		var any=false
 		for c in clients.values():
 			if not c.inside or c.play or sector(c)!=z or not a.hit.has(c.key) or a.hit[c.key]+15<now:continue
 			any=true
 			var modern=c.get("fluid",false)
 			var radius=[2.4,2.9,3.35][a.pattern] if modern else 3.2
-			if near(c)>radius or c.get("dash",0.)>0 or c.get("alt",0.)>.6 or c.get("health",100)==0:continue
+			if c.get("immune",0.)>now or near(c)>radius or c.get("dash",0.)>0 or c.get("alt",0.)>.6 or c.get("health",100)==0:continue
 			var amount=18+(z%10)*2+6*int(a.elite)+4*int(a.event==3)
 			if modern:
 				amount+=a.pattern*2
@@ -139,6 +152,8 @@ func tick(clients,now):
 					if c.get("explore",false):pushed=X.slide(c.zone,c.site,point,end)
 					c.x=pushed.x
 					c.y=pushed.y
+			if c.get("ward",0.)>now:amount=roundi(amount*.42)
+			if c.get("domain",0.)>now:amount=roundi(amount*.72)
 			if amount>0:amount=maxi(1,amount-preload("res://spirit.gd").defense(c.hero))
 			c.health=maxi(0,c.get("health",100)-amount)
 			if not c.health:

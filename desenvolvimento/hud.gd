@@ -121,7 +121,7 @@ func backdrop():
 	diamond(p,18,GOLD)
 	diamond(p,10,GOLD,true)
 	line(p-Vector2(0,25),p+Vector2(0,25),GOLD,1)
-	txt("C O N T I N E N T E   V I V O    •    0.13.0-C",l+54,v+74,18,GOLD)
+	txt("C O N T I N E N T E   V I V O    •    0.13.0-D",l+54,v+74,18,GOLD)
 	if game.scene=="title":game.gate.title(self,l,v)
 	elif game.scene=="account":game.online.account.draw(self,l,v)
 	elif game.scene=="life":game.gate.panel(self,l,v)
@@ -293,6 +293,7 @@ func _draw():
 		var msg=game.path.toast
 		var width=FACE.get_string_size(msg,HORIZONTAL_ALIGNMENT_LEFT,-1,21).x+48
 		var top=182 if game.scene=="plaza" and game.online.roam else 12
+		if game.scene=="plaza" and game.online.compass.sheet=="arsenal":top=h-66
 		box(Rect2((w-width)/2,top,width,51),Color("0d222dfc"),JADE)
 		txt(msg,w/2,top+34,21,JADE,true)
 
@@ -349,7 +350,7 @@ func touch(index,p,down):
 		if id=="social/strike":
 			game.online.drive.charging=-1
 			game.online.compass.hold=index
-			game.online.compass.repeat=preload("res://rhythm.gd").DELAY[int(game.online.hero.weapon)]+.045
+			game.online.compass.repeat=game.online.M.DELAY[game.online.M.weapon(game.online.hero)]+.045
 		if id in ["power","focus","hit","dash"] and p.distance_to(z[0].get_center())>z[0].size.x*.5+3: continue
 		if game.scene=="result" and (id not in ["back","retry"] or game.age<.23): return
 		if id.begins_with("r/"):
@@ -439,6 +440,9 @@ func editor_field(field,placeholder):
 	field.max_length=160
 	field.hide()
 func navigate(id):
+	if id.begins_with("blade/"):
+		game.online.compass.arsenal.action(game.online,id.substr(6))
+		return
 	if id.begins_with("trail/"):
 		game.online.compass.action(game.online,id.substr(6))
 		return

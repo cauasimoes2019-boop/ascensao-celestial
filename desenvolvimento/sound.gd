@@ -10,7 +10,7 @@ func _ready():
 		var player=AudioStreamPlayer.new()
 		add_child(player)
 		voices.append(player)
-	for key in ["tap","wind","impact","ring","dash"]:
+	for key in ["tap","wind","impact","ring","dash","crack","steel"]:
 		var sample=AudioStreamWAV.new()
 		sample.mix_rate=22050
 		sample.format=AudioStreamWAV.FORMAT_16_BITS
@@ -24,6 +24,8 @@ func _ready():
 			var v=0.0
 			noise=.7*noise+.3*randf_range(-1,1)
 			match key:
+				"crack": v=(sin(TAU*(98.-184.*t)*t)*.72+noise*exp(-18*t)*2.)*exp(-13*t)
+				"steel": v=(sin(TAU*1380*t)+.45*sin(TAU*2041*t)+noise*1.2)*.23*exp(-16*t)
 				"tap": v=sin(TAU*714*t)*exp(-33*t)*.21
 				"impact": v=(sin(TAU*(126-240*t)*t)*.77+noise)*exp(-24*t)
 				"wind": v=noise*sin(t*PI/duration)*.46

@@ -1,9 +1,11 @@
 extends RefCounted
+const M=preload("res://martial.gd")
 const R=preload("res://rhythm.gd")
 const Trail=preload("res://trail.gd")
 const Asc=preload("res://ascension.gd")
 const INK=Color("081c2bf2")
 const LINE=Color("416663")
+var arsenal=preload('res://arsenal.gd').new()
 var sheet=""
 var hold=-1
 var repeat=0.
@@ -84,7 +86,7 @@ func tick(o,dt):
 		o.social("release",o.g.hud.chat_field)
 	if hold>=0 and repeat<=0 and o.roam and sheet=="" and o.zone:
 		o.social("strike",o.g.hud.chat_field)
-		repeat=R.DELAY[int(o.hero.weapon)]+.045
+		repeat=M.DELAY[M.weapon(o.hero)]+.045
 func clear_nodes():
 	for n in nodes:
 		if is_instance_valid(n):n.queue_free()
@@ -113,6 +115,9 @@ func modal(h,o,t):
 	h.box(Rect2(0,0,h.w,h.h),Color("030e18c9"))
 	h.box(Rect2(x,y,1012,616),INK,LINE,18)
 	h.button(Rect2(x+811,y+22,171,54),"Voltar","trail/close",false,20)
+	if sheet=="arsenal":
+		arsenal.panel(h,o,x,y)
+		return
 	if sheet=="places":
 		h.txt("Expedições  •  "+Trail.STOPS[o.zone],x+34,y+62,30,h.CREAM,false,h.TITLE)
 		var total=0
@@ -264,6 +269,7 @@ func draw(h,o):
 				elif not taken or k not in ["Cume","Veio de Qi","Segredo"]:h.button(Rect2(h.w*.5-150,h.h-110,300,68),label,"trail/explore",true,20)
 			if not o.zone:h.button(Rect2(h.w-338,h.h-194,306,70),"Expedições","trail/places",false,22)
 		if o.flying and not field:h.button(Rect2(h.w-338,h.h-194,306,70),"Pousar","trail/fly",false,22)
+	arsenal.draw(h,o)
 	if not field:
 		if interior or route>=0:arrow_to(h,o,next_step(o,destination))
 		if interior:return
@@ -271,7 +277,7 @@ func draw(h,o):
 		return
 	var d=o.drive
 	var dist=pos.distance_to(d.aim)
-	var weapon=int(o.hero.weapon)
+	var weapon=M.weapon(o.hero)
 	h.box(Rect2(28,98,284,151),INK,LINE)
 	h.txt("Vida  %d / 100"%e[2],44,127,19,h.JADE)
 	h.box(Rect2(44,138,250,7),LINE)
@@ -286,7 +292,7 @@ func draw(h,o):
 	elif e[3]>0 and e[3]<.8:hint=["Mordida","Investida","Onda"][d.attack_id]+" • defenda!"
 	elif e.size()>=20 and e[12]>0:hint="Guarda • use Potência"
 	elif dist>5.2:hint="Aproxime-se da fera"
-	elif dist>R.REACH[weapon]:hint="Use Projétil"
+	elif dist>M.RANGE[weapon]:hint="Use Projétil"
 	elif e[3]>0:hint="Ataque em %.1f s"%e[3]
 	h.txt(hint,44,232,19,h.CREAM)
 	var goal=d.aim
@@ -316,7 +322,7 @@ func draw(h,o):
 				h.draw_line(aim+dir*(8+f*reach),aim+dir*(reach+f*14),h.GOLD if i%2 else h.JADE,3.*(1.-f)+.5,true)
 		if flash>0:
 			h.txt("−%d"%damage,aim.x+25,aim.y-95+flash*80,31,h.GOLD,true)
-			if d.combo>1:h.txt(R.FINISH[weapon] if d.combo==5 else "%d golpes"%d.combo,aim.x,aim.y-35,20,h.CREAM,true)
+			if d.combo>1:h.txt(M.FORM[weapon] if d.combo==5 else "%d golpes"%d.combo,aim.x,aim.y-35,20,h.CREAM,true)
 	if d.hurt>0:h.box(Rect2(2,2,h.w-4,h.h-4),Color(1,.16,.04,d.hurt*.28),Color("ef8165"))
 	if d.charging>=0:
 		h.box(Rect2(h.w-385,h.h-347,342,11),LINE)

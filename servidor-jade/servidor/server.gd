@@ -1,4 +1,5 @@
 extends SceneTree
+const M=preload("res://martial.gd")
 const Spirit=preload("res://spirit.gd")
 const X=preload("res://expedition.gd")
 const Atlas=preload("res://continent.gd")
@@ -101,7 +102,8 @@ func handle(c,m):
 		if sessions.has(key) or (not profiles.has_section(key) and profiles.get_sections().size()>=1500):
 			c.ws.close(1008)
 			return
-		c.deep=m.get("build")==1303. and m.v==800.
+		c.duelist=m.get("build")==1304. and m.v==800.
+		c.deep=c.duelist or (m.get("build")==1303. and m.v==800.)
 		c.explore=c.deep or (m.get("build")==1302. and m.v==800.)
 		if not c.deep and profiles.get_value(key,"hero",{}).get("level",0)>=90:
 			send(c,{"t":"error","msg":"Atualize o jogo para acessar os reinos celestiais."})
@@ -403,6 +405,7 @@ func login(c):
 			for zone in 10:p.journeys.known[zone]|=(p.atlas.flags>>(4*zone))&15
 		preload("res://pilgrim.gd").new().run(p)
 		if c.deep:Spirit.init(p)
+		if c.duelist:M.init(p)
 	if not p.has("sales"):p.sales=[]
 	if not p.has("offer"):p.offer=""
 	if not p.has("mining"):p.mining=0
@@ -501,7 +504,7 @@ func plaza(dt):
 	var rows=[]
 	for c in clients.values():
 		if not c.get("inside",false) or c.play:continue
-		rows.append([c.id,display(c.key),c.x,c.y,c.hero.level,c.hero.sect,c.team,c.score,c.hero.weapon,c.hero.offer,c.zone,c.wild,c.hero.karma,c.hero.get("life",{}).get("look",[]),c.get("alt",0.),c.get("dash",0.),c.get("fly",false),companion(c.hero),maxf(0.,c.get("anim_until",0.)-now),maxf(0.,c.get("guard_until",0.)-now),c.get("style",""),c.get("health",100),c.get("ack",0),c.get("site",-1),c.get("stage",0),c.get("run",false)])
+		rows.append([c.id,display(c.key),c.x,c.y,c.hero.level,c.hero.sect,c.team,c.score,c.hero.weapon,c.hero.offer,c.zone,c.wild,c.hero.karma,c.hero.get("life",{}).get("look",[]),c.get("alt",0.),c.get("dash",0.),c.get("fly",false),companion(c.hero),maxf(0.,c.get("anim_until",0.)-now),maxf(0.,c.get("guard_until",0.)-now),c.get("style",""),c.get("health",100),c.get("ack",0),c.get("site",-1),c.get("stage",0),c.get("run",false),M.weapon(c.hero),c.get("art_id",-1),c.get("pack",0)])
 	for c in clients.values():
 		if c.get("inside",false) and not c.play and (slow or c.get("fluid",false)):
 			var visible=rows.filter(func(r):return r[23]==c.get("site",-1) and (r[23]<0 or r[10]==c.zone))
@@ -517,12 +520,37 @@ func social(c,m):
 			Trail.destination(c,c.hero.trail.zone)
 		return
 	if not c.inside:return
+	if op in ["arm","bind","lock","art"]:
+		if not c.duelist or c.hero.rest or c.get("health",100)<=0:return
+		if op=="lock":
+			if c.zone and X.battle(c.zone,c.site):
+				c.target=-1 if c.get("target",-1)>=0 else frontier.sector(c)
+			return
+		var slot=m.get("slot",0.)
+		if typeof(slot)!=TYPE_FLOAT or not is_finite(slot) or floor(slot)!=slot or slot<0 or slot>3:return
+		if op=="art":
+			if not c.zone or not X.battle(c.zone,c.site):return
+			c.cast_slot=int(slot)
+		else:
+			var id=m.get("index")
+			if typeof(id)!=TYPE_FLOAT or not is_finite(id) or floor(id)!=id or id<0 or id>99:return
+			var now=Time.get_ticks_msec()
+			if now<c.next_write:return
+			if c.get("strike",0.)>now/1000. or c.get("charge",-1.)>=0:
+				send(c,{"t":"notice","msg":"Termine o ataque antes de equipar"})
+				return
+			c.next_write=now+220
+			var updated=c.hero.duplicate(true)
+			if M.equip(updated,op,int(id),int(slot)):
+				if persist(c,updated):send(c,{"t":"notice","msg":"Equipado • "+(M.WEAPONS[int(id)] if op=="arm" else M.title(int(id)))})
+			else:send(c,{"t":"notice","msg":"Técnica ainda bloqueada"})
+			return
 	if c.explore:
 		if op in ["explore","return","tunnel","warp","height"]:
 			explore_action(c,op,m)
 			return
 		if op in ["walk","travel"]:return
-		if c.site>=0 and op not in ["leave","move","chat","strike","bolt","release","guard","windup","cancel","heal","group","guide","bless"]:return
+		if c.site>=0 and op not in ["art","leave","move","chat","strike","bolt","release","guard","windup","cancel","heal","group","guide","bless"]:return
 		if c.site>=0 and not X.battle(c.zone,c.site) and op in ["strike","bolt","release","guard","windup"]:return
 	var target=clients.get(int(m.to)) if typeof(m.get("to"))==TYPE_FLOAT else null
 	if target!=null and (not target.inside or target.play):target=null
@@ -590,7 +618,7 @@ func social(c,m):
 		"windup","guard","cancel":
 			if op=="guard" and c.get("block_cd",0.)>Time.get_ticks_msec()/1000.:return
 			if c.get("fluid",false):Rhythm.prep(c,op,Time.get_ticks_msec()/1000.)
-		"strike","bolt","heal","release":
+		"strike","bolt","heal","release","art":
 			if op=="release" and not c.get("fluid",false):return
 			if c.protocol!=800:return
 			for player in frontier.act(c,op,clients,Time.get_ticks_msec()/1000.):
@@ -599,6 +627,9 @@ func social(c,m):
 				spoils.ore+=1
 				spoils.dao[spoils.life.journey.focus]+=2
 				spoils.wins+=1
+				if player.get("duelist",false):
+					var weapon=M.weapon(spoils)
+					spoils.martial.mastery[weapon]=mini(50,spoils.martial.mastery[weapon]+1)
 				if spoils.has("spirit"):
 					spoils.spirit.essence+=1
 					spoils.spirit.wisdom+=1
@@ -653,6 +684,8 @@ func social(c,m):
 				if c.fluid:
 					c.evade=vec.normalized() if vec.length()>.1 else Vector2.DOWN
 					c.dash=Rhythm.DASH
+					c.charge=-1.
+					c.anim_until=0.
 					c.cooldown=Rhythm.DASH_CD
 					c.guard_until=0.
 				else:

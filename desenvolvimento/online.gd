@@ -1,4 +1,5 @@
 extends Node
+const M=preload("res://martial.gd")
 const VERSION=800
 const REGIONS=["Praça das Lanternas","Floresta Espiritual","Montanhas Celestiais","Cidade Imperial","Ruínas Ancestrais","Abismo Demoníaco","Planícies Carmesins","Deserto das Almas","Oceano Espiritual","Pico dos Imortais"]
 var flying=false
@@ -10,6 +11,7 @@ var site=-1
 var stage=0
 var running=false
 var enemy
+var burst
 var api=""
 var linked=false
 var account=preload("res://account.gd").new()
@@ -160,7 +162,7 @@ func _process(dt):
 		return
 	if ws.get_ready_state()!=WebSocketPeer.STATE_OPEN: return
 	if not logged:
-		send({"t":"auth","v":VERSION,"build":1303,"ticket":ticket,"recover":recovery})
+		send({"t":"auth","v":VERSION,"build":1304,"ticket":ticket,"recover":recovery})
 		logged=true
 	while ws.get_available_packet_count()>0:
 		clock=0
@@ -222,7 +224,9 @@ func _process(dt):
 					g.gate.offers=m.rows
 					g.gate.offer=0
 			"order":g.gate.order=m.data
-			"notice":g.path.say(m.msg)
+			"notice":
+				g.path.say(m.msg)
+				if m.msg.begins_with("Equipado"):g.path.ttl=1.1
 			"hero":
 				if hero.has("spirit") and m.data.has("spirit") and m.data.level>hero.level:
 					g.gate.sanctum.ignite(g,m.data)
@@ -291,7 +295,7 @@ const CHANNELS=["Global","Região","Seita","Grupo","Privado"]
 func social(op,field):
 	if op in ["strike","release","bolt"]:
 		if encounter.size()>=20 and (encounter[0]<=0 or drive.hp<=0 or flying):return
-		compass.swing=.45 if op=="release" else .22 if op=="bolt" else minf(.35,R.DELAY[int(hero.weapon)]-.03)
+		compass.swing=.45 if op=="release" else .22 if op=="bolt" else minf(.35,M.DELAY[M.weapon(hero)]-.03)
 		if op=="release":drive.trace=.46
 		g.audio.play("wind")
 	if op=="guard":
@@ -420,6 +424,8 @@ func motion(jump=false,roll=false):
 	if roll and drive.cooldown<=0:
 		if v.length()<.1:v=Vector2.DOWN.rotated(-turn)
 		drive.charging=-1
+		compass.swing=0.
+		compass.hold=-1
 		drive.evade(v)
 		g.audio.play("dash")
 	if jump and not drive.was_air and not flying:drive.vertical=5.
@@ -443,6 +449,8 @@ func clear_world():
 	compass.arrow=0.
 	compass.hold=-1
 	compass.clear_nodes()
+	if is_instance_valid(burst):burst.queue_free()
+	burst=null
 	if is_instance_valid(enemy):enemy.queue_free()
 	enemy=null
 	for pawn in avatars.values():pawn.queue_free()
@@ -467,17 +475,24 @@ func world(dt):
 			if site>=0:species=([0,1,3,0,9,7,8,5,6,4][zone] if site==9 else 10 if site==6 and zone==9 else (zone+site)%12)
 			enemy.make(g,species,2,true)
 			enemy.scale=Vector3.ONE*1.38
-		enemy.visible=encounter[0]>0
+		if encounter.size()>20 and not is_instance_valid(burst):
+			burst=preload("res://impact.gd").new()
+			burst.setup(g)
+		enemy.visible=encounter[0]>0 or drive.effect>.025
 		enemy.scale=Vector3.ONE*(1.78 if encounter.size()>=9 and encounter[8] else 1.38)
 		enemy.animate(g.time)
 		var threat=R.world(drive.aim)
 		threat.y=terrain(threat)
+		if encounter.size()>20 and encounter[20][4]>0:
+			var flight=encounter[20][4]/.72
+			threat.y+=5.6*flight*(1.-flight)
 		if enemy.position.distance_squared_to(threat)>25:enemy.position=threat
 		var direction=(R.world(drive.point)-threat).normalized()
-		var recoil=sin(PI*drive.effect/.23)*(.32 if drive.kind in ["counter","finish","break"] else .14)
+		var recoil=sin(PI*drive.effect/.23)*(.51 if drive.kind in ["counter","finish","break","shatter","clash","execute","sweep"] else .21)
 		var lunge=sin(PI*drive.enemy_strike/.32)*.54
 		enemy.position=enemy.position.lerp(threat+direction*(lunge-recoil),1.-exp(-dt*30.))
 		enemy.rotation.x=clampf(recoil*1.6-lunge*.62,-.5,.5)
+		if encounter[0]<=0:enemy.rotation.x+=1.45*(1.-drive.effect/.23)
 		enemy.rotation.z=.12*sin(g.time*17.)*drive.effect*4.
 		if encounter[3]>0 and encounter[3]<.6:enemy.body.position.y-=.09*sin(PI*encounter[3]/.6)
 		if avatars.has(local_id):
@@ -513,6 +528,19 @@ func world(dt):
 			actor.scale=Vector3.ONE*.62
 			avatars[id]=actor
 		var a=avatars[id]
+		if row.size()>28:
+			if row[28]>0 and not a.has_node("Wolf"):
+				var wolf=preload("res://spirits.gd").new()
+				wolf.name="Wolf"
+				wolf.make(a,0,2,true)
+			if a.has_node("Wolf"):
+				var wolf=a.get_node("Wolf")
+				wolf.visible=row[28]>0
+				wolf.position=Vector3(-1.22,.08,.1+row[18]*3.)
+				if wolf.visible:wolf.animate(g.time)
+		if row.size()>26 and hero.has("martial"):
+			if a.weapon!=int(row[26]):a.equip(int(row[26]))
+			a.style=row[20] if row[18]>0 else ""
 		a.get_node("Flight").visible=row.size()>16 and row[16]
 		var pet=row[17] if row.size()>17 else []
 		if a.get_meta("pet",[])!=pet:
@@ -549,11 +577,11 @@ func world(dt):
 		if row[16] and a.has_node("Spirit") and pet.size()==4 and pet[3]:
 			a.get_node("Spirit").position.y=.12*sin(g.time*4.)
 			a.get_node("Flight").hide()
-		var swing=compass.swing if self_player else row[18] if row.size()>18 else 0.
+		var swing=maxf(compass.swing,row[18]) if self_player else row[18] if row.size()>18 else 0.
 		var guard=drive.guard if self_player else row[19] if row.size()>19 else 0.
 		var heavy=drive.trace>0 if self_player else row.size()>20 and row[20]=="release"
 		var charging=self_player and drive.charging>=0
-		if zone and (swing>0 or guard>0 or charging):delta=R.world(drive.aim)-a.position
+		if zone and (swing>0 or guard>0 or charging or (self_player and encounter.size()>20 and encounter[20][9])):delta=R.world(drive.aim)-a.position
 		if Vector2(delta.x,delta.z).length()>.025:a.rotation.y=lerp_angle(a.rotation.y,atan2(delta.x,delta.z),1.-exp(-dt*(34. if swing>0 else 18.)))
 		a.grade=clampi(int(row[4])/9,0,11)
 		a.skin.set_shader_parameter("dusk",g.scape.dusk)
@@ -569,4 +597,5 @@ func world(dt):
 		if not seen.has(id):
 			avatars[id].queue_free()
 			avatars.erase(id)
+	if is_instance_valid(burst):burst.tick(self,dt)
 	if is_instance_valid(province):province.tick(self)

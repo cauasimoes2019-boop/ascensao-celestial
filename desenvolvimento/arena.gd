@@ -26,7 +26,7 @@ var journey=preload("res://jornada.gd").new()
 var jade=preload("res://jade.gd").new()
 var gate=preload("res://gate.gd").new()
 func _ready():
-	print("Jade 0.13.0-C - cena de cultivo ativa")
+	print("Jade 0.13.0-D - cena de cultivo ativa")
 	var setpiece=Valley.new()
 	add_child(terrace)
 	setpiece.courtyard(terrace)

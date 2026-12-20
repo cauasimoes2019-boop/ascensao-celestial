@@ -97,7 +97,9 @@ func receive(o,row,e):
 		combo=int(event[2])
 		kind=event[3]
 		effect=.23
-		freeze=.065 if kind in ["finish","counter","break"] else .032
+		freeze=.092 if kind in ["shatter","clash","execute"] else .065 if kind in ["finish","counter","break"] else .032
+		if kind in ["shatter","execute","break","clash"]:o.g.audio.play("crack")
+		elif kind in ["sweep","rise","aerial","art","finish"]:o.g.audio.play("steel")
 		o.g.audio.play("ring" if kind in ["block","counter"] else "impact")
 		if kind in ["finish","break"]:o.g.audio.play("dash")
 func evade(v):
@@ -156,7 +158,14 @@ func camera(o,a,dt):
 	orbit=lerp_angle(orbit,o.turn,1.-exp(-dt*21.))
 	var boom=Vector3(0,3.45,4.45) if g.path.data.close else Vector3(0,4.65,6.65)
 	boom=boom.rotated(Vector3.RIGHT,-pitch).rotated(Vector3.UP,orbit)
-	var shake=0. if g.path.data.low else (.13*hurt+.10*effect)*sin(g.time*103.)
+	var focus=camera_anchor
+	if o.encounter.size()>20 and o.encounter[20][9]:
+		var toward=R.world(aim)-camera_anchor
+		toward.y=0.
+		focus+=toward.limit_length(4.)*.36
+		if toward.length()>.1:
+			boom+=toward.normalized().cross(Vector3.UP)*1.52
+	var shake=0. if g.path.data.low else (.13*hurt+(.36 if kind in ["shatter","execute","break","clash"] else .15)*effect)*sin(g.time*103.)
 	g.camera.position=camera_anchor+boom+Vector3(shake,absf(shake)*.45,0)
-	g.camera.look_at(camera_anchor+Vector3.UP*.64)
+	g.camera.look_at(focus+Vector3.UP*.64)
 	g.camera.fov=56+dash*19.

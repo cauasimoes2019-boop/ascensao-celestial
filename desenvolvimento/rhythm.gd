@@ -1,4 +1,5 @@
 extends RefCounted
+const M=preload("res://martial.gd")
 const CENTER=Vector2(5.5,3.5)
 const DELAY=[.39,.5,.26,.56,.46,.29]
 const REACH=[2.25,2.85,1.95,2.35,2.55,2.05]
@@ -15,6 +16,7 @@ static func rate(mount,fly):
 static func world(v):
 	return Vector3((v.x-5.5)*.78,0,(v.y-3.5)*.82)
 static func clear(c):
+	c.target=-1
 	c.dash=0.
 	c.until=0
 	c.combo=0
@@ -33,7 +35,7 @@ static func prep(c,op,now):
 		c.charge=now
 	elif op=="cancel":c.charge=-1.
 static func hit(c,a,op,now):
-	var w=c.hero.weapon
+	var w=M.weapon(c.hero) if c.get("duelist",false) else c.hero.weapon
 	var heavy=op=="release"
 	var bolt=op=="bolt"
 	var held=now-c.get("charge",-1.)
@@ -41,16 +43,16 @@ static func hit(c,a,op,now):
 	c.charge=-1.
 	if heavy and (not ready or held<.44 or held>4.):return 0
 	if c.get("dash",0.)>0:return 0
-	if Vector2(c.x,c.y).distance_to(a.pos)>(5.2 if bolt else REACH[w]+(.38 if heavy else 0.)):return 0
+	if Vector2(c.x,c.y).distance_to(a.pos)>(5.2 if bolt else M.RANGE[w]+(.38 if heavy else 0.)):return 0
 	var counter=c.get("riposte",0.)>now
 	c.guard_until=0.
 	c.riposte=0.
 	c.combo=0 if heavy or bolt else (1 if now>c.get("chain",0.) else c.get("combo",0)%5+1)
 	c.chain=now+1.32
-	c.strike=now+(1.15 if bolt else .69 if heavy else DELAY[w])
+	c.strike=now+(1.15 if bolt else .69 if heavy else M.DELAY[w])
 	c.anim_until=now+minf(c.strike-now,.46)
 	c.style=op
-	var damage=22 if bolt else roundi(BASE[w]*(2.1+minf(1.,held))) if heavy else BASE[w]+c.combo*2
+	var damage=22 if bolt else roundi(M.POWER[w]*(2.1+minf(1.,held))) if heavy else M.POWER[w]+c.combo*2
 	var fin=c.combo==5
 	if fin:
 		damage+=12
