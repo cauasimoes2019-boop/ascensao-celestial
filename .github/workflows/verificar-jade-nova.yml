@@ -1,0 +1,52 @@
+name: Validar Jade Nova em produção
+on:
+  push:
+    branches: ['dev/0.8.0']
+    paths: ['.github/workflows/verificar-jade-nova.yml']
+  workflow_dispatch:
+permissions: {}
+jobs:
+  verificacao:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: python -m pip install websockets==16.0
+      - name: Verificar compatibilidade 0.7, recuperação 0.8 e reinício de sessão
+        run: |
+          python - <<'PY'
+          import asyncio, json, secrets, hashlib, websockets
+          URL='wss://servidor-jade-production.up.railway.app'
+          async def send(w, **m):
+              await w.send(json.dumps(m))
+          async def recv(w,t):
+              async with asyncio.timeout(15):
+                  while True:
+                      m=json.loads(await w.recv())
+                      if m['t']=='ping': await send(w,t='pong')
+                      if m['t']==t: return m
+          async def login(token,v,recover=False):
+              w=await websockets.connect(URL,open_timeout=60)
+              await send(w,t='auth',ticket=token,v=v,recover=recover)
+              h=(await recv(w,'hero'))['data']
+              await recv(w,'hi')
+              return w,h
+          async def main():
+              token=secrets.token_hex(32)
+              backup=secrets.token_hex(32)
+              w,old=await login(token,700)
+              await send(w,t='action',action='weapon')
+              old=(await recv(w,'hero'))['data']
+              await asyncio.sleep(2.1)
+              await send(w,t='backup',digest=hashlib.sha256(backup.encode()).hexdigest())
+              await recv(w,'backup')
+              await w.close()
+              await asyncio.sleep(2)
+              for _ in range(2):
+                  w,new=await login(backup,800,True)
+                  assert all(new[k]==v for k,v in old.items()), 'Dados anteriores divergentes'
+                  assert 'life' in new and 'talent' in new
+                  await w.close()
+                  await asyncio.sleep(2)
+              print('PRODUCTION WSS: LEGACY AND NOVA RECOVERY PASS')
+          asyncio.run(main())
+          PY
