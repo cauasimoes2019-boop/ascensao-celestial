@@ -28,7 +28,7 @@ var gate=preload("res://gate.gd").new()
 var legacy=false
 func _ready():
 	legacy=OS.has_feature("editor") and OS.get_cmdline_user_args().size()>0 and OS.get_cmdline_user_args()[0]!="eight"
-	print("Jade 800 DEV - cena de cultivo ativa")
+	print("Jade 900 - cena de cultivo ativa")
 	var setpiece=Valley.new()
 	add_child(terrace)
 	setpiece.courtyard(terrace)

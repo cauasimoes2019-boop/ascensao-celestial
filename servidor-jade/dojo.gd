@@ -155,6 +155,14 @@ func step(dt):
 								5:a.dash=maxf(0,a.dash-.5)
 						dmg+=level*3+strength+(6 if style==1 and a.combo==3 else 0)
 					else: dmg=roundi(dmg*(.48+.055*wave)*(1.45 if beast else 1.0))
+				if not solo and a.combo==3 and not b.focus:
+					match a.kind:
+						0:dmg+=3
+						1:b.p=(b.p+a.dir*.48).limit_length(RADIUS)
+						2:a.guard=minf(100,a.guard+7)
+						3:b.guard=maxf(0,b.guard-12)
+						4:b.stun=maxf(.12,b.stun)
+						5:a.dash=maxf(0,a.dash-.35)
 				if a.revenge>0:
 					dmg+=18
 					a.revenge=0

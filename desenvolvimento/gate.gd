@@ -1,8 +1,14 @@
 extends RefCounted
 const TALENT=["Coração da Espada","Olhos Celestiais","Alma da Alquimia","Corpo de Ferro","Elo das Feras","Memória Ancestral","Boa Fortuna","Espírito Sereno","Filho do Trovão","Compreensão"]
-const TABS=["Cultivo","Treino","Oficina","Jornada","Técnicas","Alquimia","Feras","Equipamento","Dao","Seita","Pessoas","Aparência","Linhagem","Biblioteca","Grandes seitas","Construções","Territórios","Mercado","Extrato"]
+const TABS=["Cultivo","Treino","Oficina","Jornada","Técnicas","Alquimia","Feras","Equipamento","Dao","Seita","Pessoas","Aparência","Linhagem","Biblioteca","Grandes seitas","Construções","Territórios","Mercado","Extrato","Imortais"]
 const Retreat=preload("res://pilgrim.gd")
-const COUNT=[5,4,1,6,12,3,12,10,13,1,6,6,1,60,1,12,8,9,12]
+const COUNT=[5,4,1,6,12,3,12,10,13,1,6,6,1,60,1,12,8,9,12,7]
+const Asc=preload("res://ascension.gd")
+var cursor=0
+var rune=0
+var ads=[]
+var offset=0
+var selected=""
 var open=false
 var order={}
 const Bazaar=preload("res://bazaar.gd")
@@ -46,7 +52,7 @@ func poll():
 		probe=null
 func title(h,x,y):
 	h.txt("Ascensão Celestial",x,y+160,52,h.CREAM,false,h.TITLE)
-	h.txt("A   E R A   D A S   G R A N D E S   S E I T A S",x+3,y+206,17,h.GOLD)
+	h.txt("O   D E S P E R T A R   D O S   I M O R T A I S",x+3,y+206,17,h.GOLD)
 	h.button(Rect2(x,y+258,502,84),"Entrar no mundo","gate/plaza",true,30)
 	h.pair(x,y+357,"Personagem","gate/life","Conta","gate/account")
 	h.pair(x,y+435,"Configurações","go/settings","Atualizações","updates",false)
@@ -56,6 +62,36 @@ func title(h,x,y):
 	if Updates.state in ["available","restart","native"]:h.txt("Atualização disponível",x+251,y+693,20,h.GOLD,true)
 func act(g,op):
 	var o=g.online
+	if op=="next_ads":
+		offset=(offset+1)%47 if ads.size()>=32 else 0
+		op="nine_view"
+	if op=="cycle":
+		cursor+=1
+		approval=""
+		return
+	if op=="element":
+		rune=(rune+1)%3
+		return
+	if op.begins_with("nine_"):
+		var cmd=op.substr(5)
+		var to=g.hud.order_field.text.strip_edges() if cmd=="direct" else ""
+		if cmd=="direct" and to=="":
+			g.path.say("Digite o nome do comprador")
+			return
+		var id=selected
+		if cmd in ["direct","sell","buy","rune","craft","learn"]:
+			var check=cmd+id+str(price)+to+str(cursor)+str(rune)
+			if approval!=check:
+				approval=check
+				g.path.say("Toque novamente para confirmar")
+				return
+		approval=""
+		var index=offset if cmd=="view" else rune if cmd=="rune" else cursor%9 if cmd=="craft" else cursor%2 if cmd=="skill" else cursor%3 if cmd in ["switch","learn"] else 0
+		o.send({"t":"nine","op":"sell" if cmd=="direct" else cmd,"i":index,"id":id,"price":price,"to":to})
+		return
+	if op=="vault":
+		o.send({"t":"life","op":"vault","i":cursor%3})
+		return
 	if op.begins_with("tab"):
 		page=int(op.substr(3))
 		pick=0
@@ -84,6 +120,8 @@ func act(g,op):
 			if page==17:market(o,"view")
 			if page in [14,15,16]:o.send({"t":"order","op":"view"})
 		"less","more":
+			cursor=0
+			approval=""
 			pick=posmod(pick+(1 if op=="more" else -1),COUNT[page])
 			if page==17:market(o,"view")
 		"price":price=2 if price>=8192 else price*2
@@ -121,7 +159,7 @@ func panel(h,x,y):
 		h.txt("Caminhos do cultivador",x+20,y+155,37,h.CREAM,false,h.TITLE)
 		for k in TABS.size():
 			h.button(Rect2(x+18+k%4*258,y+196+k/4*89,245,75),TABS[k],"gate/tab"+str(k),page==k,21)
-		h.button(Rect2(x+18+3*258,y+196+4*89,245,75),"Voltar","gate/index",false,21)
+		h.button(Rect2(x+792,y+106,245,64),"Voltar","gate/index",false,21)
 		return
 	var d=a.life
 	var s=d.soul
@@ -141,7 +179,7 @@ func panel(h,x,y):
 			hint=Retreat.RETREAT_NAMES[int(a.get("retreat_mode",0))]+" • Em retiro" if a.rest else "%s • ×%.1f • %d pedras"%[Retreat.RETREAT_NAMES[pick],Retreat.RETREAT_MULT[pick],Retreat.RETREAT_COST[pick]]
 			actions=["Meditar","meditate","Sair do retiro" if a.rest else "Iniciar retiro","rest","Colher","gather","Jardim diário","daily","Avançar","advance","Atualizar Qi","sync"]
 			if int(a.level)%9==8 and a.level<89 and a.qi>=a.cap and not a.rest:
-				hint="Selo %d  •  %d/3  •  Canais %d/%d"%[a.get("mark",0)+1,a.ritual,d.paths[0]+d.paths[1]+d.paths[2],a.need]
+				hint=Asc.TRIAL[int(a.level)/9]+" • Selo %d • %d/%d • Canais %d/%d"%[a.get("mark",0)+1,a.ritual,Retreat.trial_count(a),d.paths[0]+d.paths[1]+d.paths[2],a.need]
 				actions=["Selo 1","seal0","Selo 2","seal1","Selo 3","seal2","Atualizar Qi","sync"]
 		1:
 			label=g.dao.TRAIT[pick]+"   •   %d / 18"%s.stats[pick]
@@ -205,6 +243,7 @@ func panel(h,x,y):
 				label="Consultando seitas…"
 				actions=["Consultar","order_view"]
 			elif page==14:
+				h.order_field.placeholder_text="Nome da seita"
 				h.order_field.position=Vector2(x+545,y+110)
 				h.order_field.size=Vector2(348,63)
 				h.order_field.show()
@@ -215,7 +254,7 @@ func panel(h,x,y):
 				actions.append_array(["Atualizar","order_view"])
 				h.txt(", ".join(order.names).left(40),x,y+585,20,h.JADE)
 			elif page==15:
-				label=Guild.BUILDINGS[pick]
+				label=Guild.BUILDINGS[pick]+" • "+["Defesa","Meditação","Ervas","Minério","Pedras","Corte solar","Montaria","XP Dao","Muralha","Ataque","Véu lunar","Retiro"][pick]
 				var lv=int(order.build[pick]) if order.build.size()==12 else 0
 				hint="Nível %d   •   Custo %d   •   Tesouro %d"%[lv,30*(lv+1),order.fund]
 				actions=["Construir","order_build","Atualizar","order_view"]
@@ -244,6 +283,61 @@ func panel(h,x,y):
 			label=Bazaar.currency(int(a.coin))
 			hint=a.sales[pick] if pick<a.sales.size() else "Sem registro"
 			actions=["Mercado paralelo","black"]
+		19:
+			if not a.has("asc"):
+				label="Reconecte ao servidor"
+			else:
+				var n=a.asc
+				var i=cursor%3
+				var z=cursor%9
+				var it={} if n.bag.is_empty() else n.bag[cursor%n.bag.size()]
+				selected=it.get("id","")
+				var bonus=Asc.stats(a)
+				h.txt("+%d ataque   •   +%d vida   •   +%d%% Qi"%bonus,x+251,y+589,19,h.JADE,true)
+				match pick:
+					0:
+						label="Via • "+Asc.PATHS[i]+" • %d/5"%n.arts[i]
+						hint=["+2 ataque","+8 vida","+5% Qi"][i]+" / nível"+(" • afinidade" if i in a.elements else "")+(" • ativa" if n.path==i else "")
+						actions=["Treinar • %d"%((n.arts[i]+1)*5),"nine_learn","Outra via","cycle","Ativar","nine_switch"]
+					1:
+						label="Forja • "+Asc.STONES[z]+" ×%d"%n.gems[z]
+						hint="3 minérios • gema extra eleva a raridade"
+						actions=["Forjar","nine_craft","Outra gema","cycle"]
+					2:
+						label=Asc.title(it)
+						hint="Runa "+["Sol • ataque","Lua • vida","Qi • cultivo"][rune]+" • 10 pedras + 1 minério"
+						actions=["Desequipar" if selected!="" and selected==n.worn else "Equipar","nine_wear","Outra relíquia","cycle","Encantar","nine_rune","Trocar runa","element"]
+					3:
+						label=Asc.title(it)
+						h.order_field.placeholder_text="Nome do comprador"
+						h.order_field.position=Vector2(x+545,y+110)
+						h.order_field.size=Vector2(348,63)
+						h.order_field.show()
+						hint="Venda direta pelo nome ou pública na feira"
+						actions=["Preço %d"%price,"price","Outra relíquia","cycle","Feira pública","nine_sell","Venda direta","nine_direct"]
+						if n.has("sale"):
+							label=Asc.title(n.sale.it)
+							hint="%d pedras • "%n.sale.price+("Feira" if n.sale.to=="" else n.sale.to)
+							actions=["Retirar anúncio","nine_cancel"]
+					4:
+						label="Feira de relíquias"
+						hint="Consulte vendas públicas e pessoais"
+						actions=["Consultar","nine_view"]
+						if ads.size():
+							var ad=ads[cursor%ads.size()]
+							selected=ad[3]
+							label=Asc.title(ad[2])
+							hint=ad[0]+" • %d pedras"%ad[1]+(" • direta" if ad[4] else "")
+							actions.append_array(["Próxima","cycle","Comprar","nine_buy"])
+						if ads.size()>=32 or offset:actions.append_array(["Outra página","next_ads"])
+					5:
+						label=["Cripta lunar","Torre do fogo","Abismo de jade"][i]+" • %d/3"%(n.depth[i]+1)
+						hint="Derrota reinicia • 5 minérios + 3 gemas ao vencer"
+						actions=["Entrar","vault","Outra masmorra","cycle"]
+					6:
+						label=["Biblioteca • Corte solar","Altar • Véu lunar"][cursor%2]
+						hint=["+4 ataque","+20 vida"][cursor%2]+(" • ativo" if n.skill==cursor%2+1 else " • seita ativa")
+						actions=["Invocar","nine_skill","Outra técnica","cycle"]
 	if COUNT[page]>1:
 		h.button(Rect2(x,y+275,58,54),"−","gate/less")
 		h.button(Rect2(x+444,y+275,58,54),"+","gate/more")

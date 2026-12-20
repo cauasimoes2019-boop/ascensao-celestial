@@ -95,3 +95,11 @@ func apply(id,p,op,label,i,now):
 	return ""
 func write(profiles):
 	for tag in houses:profiles.set_value(owner[tag],"order",houses[tag].duplicate(true))
+func hunt(id,z,now):
+	if not member.has(id) or z<0 or z>=8:return false
+	var tag=member[id]
+	var land=zones[z]
+	if land.rival=="" or tag not in [land.rival,land.lord] or now<land.start or now>=land.start+3600:return false
+	if land.lord==tag:land.defend+=3+houses[tag].build[0]
+	else:land.attack+=3+houses[tag].build[9]
+	return true

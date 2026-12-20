@@ -45,7 +45,10 @@ func remember():
 	cfg.set_value(endpoint.sha256_text(),"ticket",ticket)
 	cfg.set_value(endpoint.sha256_text(),"recover",recovery)
 	cfg.set_value("remote","url",endpoint)
-	if cfg.save("user://portal.cfg")!=OK:status="Falha ao salvar o acesso."
+	if cfg.save("user://portal.next")!=OK or DirAccess.open("user://").rename("portal.next","portal.cfg")!=OK:
+		status="Falha ao salvar o acesso."
+		return false
+	return true
 var ranks=[]
 var zone=0
 var team=[]
@@ -78,7 +81,9 @@ func connect_server(url,restore=""):
 		return
 	endpoint=url
 	var cfg=ConfigFile.new()
-	cfg.load("user://portal.cfg")
+	if FileAccess.file_exists("user://portal.cfg") and cfg.load("user://portal.cfg")!=OK:
+		status="Acesso ilegível • restaure pela conta"
+		if restore=="":return
 	ticket=cfg.get_value(url.sha256_text(),"ticket","")
 	recovery=cfg.get_value(url.sha256_text(),"recover",false)
 	if restore!="":
@@ -88,7 +93,7 @@ func connect_server(url,restore=""):
 		recovery=false
 		ticket=Crypto.new().generate_random_bytes(32).hex_encode()
 		cfg.set_value(url.sha256_text(),"ticket",ticket)
-	if restore=="":remember()
+	if restore=="" and not remember():return
 	ws=WebSocketPeer.new()
 	active=ws.connect_to_url(url)==OK
 	status="Conectando… O servidor pode levar até 1 min." if active else "Endereço indisponível"
@@ -101,6 +106,8 @@ func stop():
 	account.clear()
 	g.gate.order={}
 	g.gate.offers=[]
+	g.gate.ads=[]
+	g.gate.cursor=0
 	g.gate.approval=""
 	g.gate.open=false
 	g.gate.page=0
@@ -186,6 +193,9 @@ func _process(dt):
 				if muted:continue
 				messages.append(m.line)
 				if messages.size()>4:messages.pop_front()
+			"relics":
+				g.gate.ads=m.rows
+				g.gate.cursor=0
 			"market":
 				if g.gate.page==17 and m.item==g.gate.pick:
 					g.gate.offers=m.rows
@@ -378,6 +388,9 @@ func roam_panel(h):
 		h.box(Rect2(36,110,285,114),Color("081c2be6"),h.GOLD)
 		h.txt("Vida  %d / 100"%encounter[2],54,142,20,h.JADE)
 		h.txt(("Fera  %d / %d"%[encounter[0],encounter[1]]) if encounter[0]>0 else "Retorno em %d s"%ceili(encounter[4]),54,176,20,h.CREAM)
+		if encounter.size()>=9:
+			var lib=preload("res://ascension.gd")
+			h.txt(("Chefe • " if encounter[8] else "")+lib.MOBS[zone-1]+" • "+lib.EVENTS[int(encounter[7])],54,240,18,h.GOLD)
 		if encounter[6]>0:h.txt("Recuperando • %d s"%ceili(encounter[6]),54,209,18,h.GOLD)
 		elif encounter[3]>0:h.txt("Ataque em %.1f s"%encounter[3],54,209,18,h.GOLD)
 		else:h.txt("Encontre a fera no centro",54,209,18,h.FAINT)
@@ -418,6 +431,7 @@ func world(dt):
 			enemy.make(g,[0,2,9,11,7,10,8,5,6,4][zone],2,true)
 			enemy.scale=Vector3.ONE*1.38
 		enemy.visible=encounter[0]>0
+		enemy.scale=Vector3.ONE*(1.78 if encounter.size()>=9 and encounter[8] else 1.38)
 		enemy.animate(g.time)
 		if avatars.has(local_id):
 			var focus=avatars[local_id].position

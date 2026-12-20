@@ -16,7 +16,7 @@ func _initialize():
 			assert(p.level==n)
 			p.life.soul.stats.fill(12)
 			p.life.paths.fill(5)
-			for k in 3:Model.new().run(p,"advance",p.get("mark",0),50001)
+			for k in Model.trial_count(p):Model.new().run(p,"advance",p.get("mark",0),50001)
 			p.life.soul.stats.fill(0)
 		else:Model.new().run(p,"advance",0,50001)
 		assert(p.level==n+1)

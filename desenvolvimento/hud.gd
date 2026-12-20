@@ -118,7 +118,7 @@ func backdrop():
 	diamond(p,18,GOLD)
 	diamond(p,10,GOLD,true)
 	line(p-Vector2(0,25),p+Vector2(0,25),GOLD,1)
-	txt("V A L E   D A S   L A N T E R N A S    •    0.8.0   DEV",l+54,v+74,18,GOLD)
+	txt("V A L E   D A S   L A N T E R N A S    •    0.9.0",l+54,v+74,18,GOLD)
 	if game.scene=="title":game.gate.title(self,l,v)
 	elif game.scene=="account":game.online.account.draw(self,l,v)
 	elif game.scene=="life":game.gate.panel(self,l,v)
@@ -235,7 +235,7 @@ func battle():
 			button(Rect2(mid.x-21,mid.y+49,255,70),("Próximo" if won else "Tentar de novo") if sim.solo else ("Voltar" if game.online.active else "Revanche"),"retry",true)
 		return
 	if me.chain>0 and me.combo>=2 and me.attack>0:
-		var title="Sequência de jade" if me.combo==3 else "Segundo golpe"
+		var title=["Lua crescente","Recuo","Fôlego","Fenda","Impacto","Passo veloz"][int(me.kind)] if me.combo==3 else "Segundo golpe"
 		box(Rect2(w*.5-130,151,260,47),Color("0b1f2deb"),GOLD)
 		txt(title,w*.5,182,22,JADE,true)
 	var center=Vector2(172,h-153)

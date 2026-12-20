@@ -60,7 +60,8 @@ func run(p,op="",i=0,now=int(Time.get_unix_time_from_system())):
 	journey.s.karma=p.karma
 	qi=p.qi
 	p.retreat_mode=clampi(int(p.get("retreat_mode",0)),0,4) if p.rest else 0
-	var rate=path.retreat_rate()*(RETREAT_MULT[p.retreat_mode] if p.rest else .25)*(1.1 if p.talent==7 else 1.)
+	var extra=preload("res://ascension.gd").stats(p)
+	var rate=(1.+extra[2]*.01+p.get("retreat_bonus",0)*.02)*path.retreat_rate()*(RETREAT_MULT[p.retreat_mode] if p.rest else .25)*(1.1 if p.talent==7 else 1.)
 	var gain=clampi(now-p.since,0,43200)*rate+p.carry
 	p.carry=gain-floor(gain)
 	p.since=now
@@ -71,6 +72,7 @@ func run(p,op="",i=0,now=int(Time.get_unix_time_from_system())):
 			d.retired+=1
 			p.rest=0
 			p.retreat_mode=0
+			p.retreat_bonus=0
 		elif i<0 or i>=RETREAT_NAMES.size():path.say("Retiro inválido")
 		elif p.level<RETREAT_REQ[i]:path.say("Reino insuficiente")
 		elif d.coin<RETREAT_COST[i]:path.say("Pedras insuficientes")
@@ -85,21 +87,31 @@ func run(p,op="",i=0,now=int(Time.get_unix_time_from_system())):
 		elif qi<path.cap():path.say("Encha o dantian")
 		elif d.stage==8 and not dao.ready():path.say("Treine os atributos e canais")
 		elif dao.remaining()>0:path.say("Recupere-se da tribulação")
-		elif d.stage==8 and p.ritual<3:
+		elif d.stage==8 and p.ritual<trial_count(p):
 			if i!=p.get("mark",0):
 				p.ritual=0
 				dao.s.hurt=now+45
 				path.say("Tribulação falhou • descanse 45 s")
 			else:
 				p.ritual+=1
-				p.mark=randi_range(0,2)
-				if p.ritual==3:
+				var last=p.get("mark",0)
+				match level:
+					0:p.mark=randi_range(0,2)
+					1:p.mark=(last+1)%3
+					2:p.mark=(last+2)%3
+					3:p.mark=(p.ritual+int(p.elements[0]))%3
+					4:p.mark=(last+p.ritual)%3
+					5:p.mark=(p.ritual*2+int(p.weapon))%3
+					6:p.mark=(last+randi_range(1,2))%3
+					7:p.mark=(p.ritual*p.ritual+p.talent)%3
+					_:p.mark=(p.ritual+last+int(p.life.soul.body))%3
+				if p.ritual>=trial_count(p):
 					dao.finish()
 					p.ritual=0
 		else:dao.finish()
 	elif op=="meditate" and now>=p.cool:
 		p.cool=now+3
-		path.add_qi(ceili(4.5*path.speed()))
+		path.add_qi(ceili(4.5*path.speed()*(1.+extra[2]*.01)))
 		dao.experience(2 if p.talent==5 else 1)
 	elif op=="gather" and now>=p.cool:
 		p.cool=now+8
@@ -178,6 +190,9 @@ func run(p,op="",i=0,now=int(Time.get_unix_time_from_system())):
 	for part in [dao,path,jade,journey]:part.g=null
 	return path.toast
 
+static func trial_count(p):
+	return maxi(2,3+int(p.level)/27-int(p.life.soul.body==7))
+var vault=0
 var sim=preload("res://dojo.gd").new()
 var beast=false
 var opponent=""
@@ -187,21 +202,28 @@ func battle(p,kind,index):
 	opponent=kind
 	beast=kind=="boss"
 	var wave=p.get("wave",1)
+	if kind=="vault":
+		vault=index
+		wave=1+index*3+p.asc.depth[index]
+		index=(wave+1)%6
+		beast=p.asc.depth[vault]==2
 	sim.start(choice,index if kind!="guardian" else wave%6,true,wave,level,0)
 	sim.beast=beast
-	sim.strength=path.force()+p.forge+int(p.talent==0 and choice==0)*3
+	var extra=preload("res://ascension.gd").stats(p)
+	sim.strength=extra[0]+path.force()+p.forge+int(p.talent==0 and choice==0)*3
 	sim.art=dao.s.art
 	sim.art_level=dao.lv(sim.art)
 	sim.thunder=dao.has(1) or p.talent==8
 	sim.affinity=sim.art in dao.s.elements
 	sim.style=path.data.style
-	sim.fighters[0].maxhp+=path.heal()+int(p.talent==3)*15
+	sim.fighters[0].maxhp+=extra[1]+path.heal()+int(p.talent==3)*15
 	if kind=="npc":jade.pending=index
-	if beast:
+	if kind=="boss":
 		journey.pick=index
 		journey.pending=true
 	jade.prepare()
 	journey.prepare()
+	sim.fighters[0].hp=sim.fighters[0].maxhp
 	sim.countdown=1.5
 func finish_battle(p,won):
 	if won:

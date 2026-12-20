@@ -76,7 +76,7 @@ func handle(c,m):
 	if not m is Dictionary: return
 	if c.key=="":
 		if m.get("t")=="status":
-			send(c,{"t":"status","count":sessions.size()})
+			send(c,{"t":"status","count":sessions.size(),"build":900})
 			return
 		var token=m.get("ticket","")
 		if m.get("t")!="auth" or m.get("v") not in [700.,800.] or not token is String or token.length()!=64:
@@ -130,6 +130,7 @@ func handle(c,m):
 					tag=display(account)
 			tops.append([tag,best])
 		send(c,{"t":"ranks","tops":tops,"top":table()})
+	elif m.get("t")=="nine" and c.protocol==800 and not c.play and c.room=="":relics(c,m)
 	elif m.get("t")=="social":social(c,m)
 	elif m.get("t")=="market" and c.protocol==800 and not c.play and c.room=="":bazaar(c,m)
 	elif m.get("t")=="order" and c.protocol==800 and not c.play and c.room=="":
@@ -171,7 +172,7 @@ func handle(c,m):
 		var op=m.get("op","")
 		if typeof(ix)!=TYPE_FLOAT or not is_finite(ix) or ix<0 or ix>59 or floor(ix)!=ix or not op is String:return
 		c.next_write=Time.get_ticks_msec()+200
-		if op in ["guardian","npc","boss"]:
+		if op in ["guardian","npc","boss","vault"]:
 			challenge(c,op,int(ix))
 			return
 		var p=c.hero.duplicate(true)
@@ -183,11 +184,17 @@ func handle(c,m):
 		var count=p.life.collected
 		var notice=preload("res://pilgrim.gd").new().run(p,op,int(ix))
 		if p.life.collected>count and c.inside and c.zone:frontier.area(c.zone).harvest=Time.get_ticks_msec()/1000.+8
+		if orders.member.has(c.key):
+			var home=orders.houses[orders.member[c.key]]
+			if home.active:
+				if op=="rest" and p.rest:p.retreat_bonus=home.build[11]
+				if op=="meditate" and p.cool>c.hero.cool:p.qi=mini(p.cap,p.qi+home.build[1])
+				if op=="feed" and p.life.herb<c.hero.life.herb:p.life.herb+=mini(home.build[6],c.hero.life.herb-p.life.herb)
 		if p.life.collected>count and orders.member.has(c.key):
 			var house=orders.houses[orders.member[c.key]]
 			if house.active:
 				p.life.herb+=house.build[2]
-				p.coin+=house.lands.size()
+				p.coin+=house.lands.size()+house.build[4]
 				p.ore+=house.build[3]/3
 		if persist(c,p) and notice!="":send(c,{"t":"notice","msg":notice})
 	elif m.get("t")=="action" and not c.play and c.room=="":
@@ -208,6 +215,10 @@ func handle(c,m):
 		c.arm=c.hero.weapon
 		if kind in ["duo","trio"]:
 			team_queue(c,2 if kind=="duo" else 3)
+			return
+		if kind=="rank":
+			c.queued_at=Time.get_ticks_msec()
+			ranked.append(c)
 			return
 		if lobby.has(c.room):
 			var b=lobby[c.room]
@@ -244,6 +255,7 @@ func _process(dt):
 			c.ping=0
 		if c.idle>18 or (c.key=="" and c.idle>6) or c.ws.get_ready_state()==WebSocketPeer.STATE_CLOSED:
 			if teams.has(c.room):teams[c.room].erase(c)
+			ranked.erase(c)
 			lobby.erase(c.room)
 			sessions.erase(c.key)
 			c.ws.close()
@@ -258,6 +270,7 @@ func _process(dt):
 			c.idle=0
 			var request=JSON.parse_string(packet.get_string_from_utf8())
 			if packet.size()<=512 or (request is Dictionary and request.get("t")=="identity"):handle(c,request)
+	match_ranked()
 	plaza(dt)
 	interval=minf(.25,interval+dt)
 	while interval>=1.0/60:
@@ -364,7 +377,9 @@ func login(c):
 	if p.is_empty():
 		var root=preload("res://cultivation.gd").new().birth()
 		p={"root":root.kind,"elements":root.elements,"level":0,"qi":0,"coin":10,"sect":0,"weapon":0,"rest":0,"karma":0,"wins":0,"forge":0,"ore":0,"boss":0,"dao":[0,0,0,0,0,0,0,0,0,0,0,0,0]}
-	if c.protocol==800:preload("res://pilgrim.gd").new().run(p)
+	if c.protocol==800:
+		Asc.init(p)
+		preload("res://pilgrim.gd").new().run(p)
 	if not p.has("sales"):p.sales=[]
 	if not p.has("offer"):p.offer=""
 	if not p.has("mining"):p.mining=0
@@ -483,7 +498,22 @@ func social(c,m):
 				spoils.ore+=1
 				spoils.dao[spoils.life.journey.focus]+=2
 				spoils.wins+=1
-				if persist(player,spoils):send(player,{"t":"notice","msg":"Fera vencida • +%d pedras, 1 minério e 2 XP de Dao"%(5+c.zone*2)})
+				if orders.member.has(player.key):spoils.dao[spoils.life.journey.focus]+=orders.houses[orders.member[player.key]].build[7]
+				if not spoils.has("asc"):continue
+				var area=frontier.area(c.zone)
+				spoils.asc.gems[c.zone-1]+=1+int(area.elite)
+				if area.event==1:spoils.coin+=10
+				if area.event==2:spoils.ore+=3
+				if area.event==3:spoils.asc.gems[c.zone-1]+=2
+				var war_hit=orders.hunt(player.key,c.zone-1,int(Time.get_unix_time_from_system()))
+				var saved=profiles.encode_to_text() if war_hit else ""
+				if war_hit:orders.write(profiles)
+				if persist(player,spoils):
+					send(player,{"t":"notice","msg":"Fera vencida • "+Asc.STONES[c.zone-1]+(" • guerra" if war_hit else "")})
+				elif war_hit:
+					profiles.clear()
+					profiles.parse(saved)
+					orders.load_from(profiles)
 		"fly":
 			if c.protocol!=800 or c.hero.rest:return
 			if c.hero.level<9:
@@ -698,6 +728,9 @@ func settle():
 
 func challenge(c,kind,i):
 	if c.hero.rest or c.inside or i>5:return
+	if kind=="vault" and (i>2 or c.hero.level/9<i):
+		send(c,{"t":"notice","msg":"Reino insuficiente"})
+		return
 	if kind=="boss" and c.hero.level/9<i:
 		send(c,{"t":"notice","msg":"Avance de reino para entrar."})
 		return
@@ -741,7 +774,16 @@ func adventure(game):
 	if s.ended>=0:
 		var p=c.hero.duplicate(true)
 		model.finish_battle(p,s.ended==0)
-		if s.ended==0:persist(c,p)
+		if model.opponent=="vault":
+			var i=model.vault
+			p.asc.depth[i]=p.asc.depth[i]+1 if s.ended==0 else 0
+			if p.asc.depth[i]>=3:
+				p.asc.depth[i]=0
+				p.asc.clears+=1
+				p.asc.gems[i*3+2]+=3
+				p.coin+=30*(i+1)
+				p.ore+=5
+		if s.ended==0 or model.opponent=="vault":persist(c,p)
 		c.play=false
 		c.erase("duel")
 		games.erase(game)
@@ -837,3 +879,72 @@ func identify(c,m):
 		profiles.set_value(owner,"device",prior)
 		return
 	send(c,{"t":"identity","device":device})
+
+const Asc=preload("res://ascension.gd")
+var ranked=[]
+func match_ranked():
+	var now=Time.get_ticks_msec()
+	while ranked.size()>1:
+		var first=ranked[0]
+		var best=null
+		var gap=10000000
+		for b in ranked:
+			var diff=absi(first.score-b.score)
+			if b.id!=first.id and diff<gap:
+				best=b
+				gap=diff
+		var elapsed=now-first.queued_at
+		if elapsed<20000 and gap>100+elapsed/50:return
+		ranked.pop_front()
+		ranked.erase(best)
+		pair(first,best)
+
+func relics(c,m):
+	if Time.get_ticks_msec()<c.get("next_relic",0):return
+	c.next_relic=Time.get_ticks_msec()+300
+	var op=m.get("op","")
+	var ix=m.get("i",0.)
+	var price=m.get("price",1.)
+	var to=m.get("to","")
+	var token=m.get("id","")
+	for n in [ix,price]:
+		if typeof(n)!=TYPE_FLOAT or not is_finite(n) or floor(n)!=n or n<0 or n>10000:return
+	if ix>46 or (ix>8 and op!="view") or not op is String or not to is String or not token is String:return
+	var p=c.hero.duplicate(true)
+	if op=="buy":
+		var msg="Oferta indisponível • confira saldo e espaço"
+		for key in profiles.get_sections():
+			if key==c.key:continue
+			var old=profiles.get_value(key,"hero",{})
+			var ad=old.get("asc",{}).get("sale",{})
+			if ad.is_empty() or ad.token!=token:continue
+			var seller=old.duplicate(true)
+			if Asc.exchange(seller,p,token,c.hero.get("alias","")):
+				profiles.set_value(key,"hero",seller)
+				if persist(c,p):
+					notify_balance(key)
+					msg="Relíquia recebida"
+				else:profiles.set_value(key,"hero",old)
+			break
+		send(c,{"t":"notice","msg":msg})
+	elif op!="view":
+		if op=="sell" and to!="":
+			var valid=false
+			for key in profiles.get_sections():
+				if key!=c.key and profiles.get_value(key,"hero",{}).get("alias","")==to:valid=true
+			if not valid:
+				send(c,{"t":"notice","msg":"Digite o nome exato de outro jogador"})
+				return
+		var msg=Asc.change(p,op,int(ix),token,int(price),to,orders.houses.get(orders.member.get(c.key,""),{}))
+		p.life.coin=p.coin
+		p.life.ore=p.ore
+		if p!=c.hero and not persist(c,p):return
+		send(c,{"t":"notice","msg":msg})
+	if op in ["view","buy"]:
+		var rows=[]
+		for key in profiles.get_sections():
+			if key==c.key:continue
+			var ad=profiles.get_value(key,"hero",{}).get("asc",{}).get("sale",{})
+			if ad.is_empty() or ad.to not in ["",c.hero.get("alias","")]:continue
+			rows.append([display(key),ad.price,ad.it,ad.token,ad.to!=""])
+		send(c,{"t":"relics","rows":rows.slice(int(ix)*32,int(ix)*32+32)})
