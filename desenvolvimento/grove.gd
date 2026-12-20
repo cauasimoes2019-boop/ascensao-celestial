@@ -41,7 +41,7 @@ func setup(h,g,base):
 	base.mesh.subdivide_depth=135
 	var stream=MeshInstance3D.new()
 	stream.mesh=PlaneMesh.new()
-	stream.mesh.size=Vector2(6.4,54.)
+	stream.mesh.size=Vector2(6.4,72.)
 	stream.position=Vector3(9,.016,1.4)
 	water.shader=preload("res://art/stream.gdshader")
 	stream.material_override=water
@@ -53,7 +53,7 @@ func setup(h,g,base):
 	# Long ridges behind the village with layered karst pinnacles.
 	for j in 44:
 		var a=j*2.4
-		var b=Vector3(39*cos(a),-1,33*sin(a))
+		var b=Vector3(59*cos(a),-1,50*sin(a))
 		var cap=rng.randf_range(6.,19.)
 		var radius=rng.randf_range(2.1,5.4)
 		geo.post(b,cap,radius*1.24,radius*.65,["315561","39646a","47737a"][j%3],7)

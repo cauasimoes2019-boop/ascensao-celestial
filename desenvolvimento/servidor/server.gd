@@ -1,4 +1,5 @@
 extends SceneTree
+const X=preload("res://expedition.gd")
 const Atlas=preload("res://continent.gd")
 const Rhythm=preload("res://rhythm.gd")
 const Trail=preload("res://trail.gd")
@@ -99,7 +100,10 @@ func handle(c,m):
 		if sessions.has(key) or (not profiles.has_section(key) and profiles.get_sections().size()>=1500):
 			c.ws.close(1008)
 			return
-		c.continent=m.get("build")==1200. and m.v==800.
+		c.explore=m.get("build")==1302. and m.v==800.
+		c.site=-1
+		c.stage=0
+		c.continent=c.explore or (m.get("build")==1200. and m.v==800.)
 		c.fluid=c.continent or (m.get("build")==1100. and m.v==800.)
 		c.modern=m.get("build")==1000. or c.fluid
 		c.protocol=int(m.v)
@@ -182,6 +186,7 @@ func handle(c,m):
 			challenge(c,op,int(ix))
 			return
 		var p=c.hero.duplicate(true)
+		if op=="gather" and c.get("site",-1)>=0:return
 		if op=="gather" and c.inside and c.zone:
 			var patch=frontier.area(frontier.sector(c))
 			if patch.harvest>Time.get_ticks_msec()/1000.:
@@ -387,6 +392,9 @@ func login(c):
 		Asc.init(p)
 		Trail.init(p)
 		if not p.has("atlas"):p.atlas={"flags":0,"epoch":-1}
+		if c.explore:
+			X.init(p)
+			for zone in 10:p.journeys.known[zone]|=(p.atlas.flags>>(4*zone))&15
 		preload("res://pilgrim.gd").new().run(p)
 	if not p.has("sales"):p.sales=[]
 	if not p.has("offer"):p.offer=""
@@ -445,16 +453,18 @@ func plaza(dt):
 		c.alt=maxf(0.,c.get("alt",0.)+c.velocity*dt)
 		if c.alt==0:c.velocity=0.
 		if c.get("fly",false):
-			c.alt=1.7
+			c.alt=c.get("ceiling",1.7)
 			c.velocity=0.
 		if c.get("fluid",false):
 			var active=Time.get_ticks_msec()<c.get("until",0)
 			if not c.hero.rest and c.get("health",100)>0 and (active or c.dash>0):
 				var velocity=c.evade*9. if c.dash>0 else c.walk*Rhythm.rate(c.hero.get("mount",false),c.get("fly",false))
+				if c.explore and c.dash<=0:velocity=c.walk*X.rate(c.zone,c.site,Vector2(c.x,c.y),c.hero,c.get("fly",false),c.get("run",false))
 				var dest=Vector2(c.x,c.y)+velocity*minf(dt,.1)
 				var point=Atlas.bounds(dest) if c.continent else Rhythm.clamp_point(dest)
-				if c.continent:
-					var i=Atlas.gate(c.zone,point)
+				if c.explore:point=X.slide(c.zone,c.site,Vector2(c.x,c.y),dest,c.get("fly",false))
+				if c.continent and c.site<0:
+					var i=X.step_gate(c.zone,point) if c.explore else Atlas.gate(c.zone,point)
 					if i>=0 and Time.get_ticks_msec()>=c.get("route_at",0):
 						c.route_at=Time.get_ticks_msec()+500
 						var z=Atlas.neighbor(c.zone,i)
@@ -465,7 +475,7 @@ func plaza(dt):
 							Rhythm.clear(c)
 							c.zone=z
 							c.wild=false
-							point-=Atlas.DIR[i]*(Atlas.HALF*2.-Vector2.ONE*2.)
+							point-=Atlas.DIR[i]*((X.HALF if c.explore else Atlas.HALF)*2.-Vector2.ONE*2.)
 							send(c,{"t":"notice","msg":"Chegada • "+Trail.STOPS[z]})
 				c.x=point.x
 				c.y=point.y
@@ -484,9 +494,11 @@ func plaza(dt):
 	var rows=[]
 	for c in clients.values():
 		if not c.get("inside",false) or c.play:continue
-		rows.append([c.id,display(c.key),c.x,c.y,c.hero.level,c.hero.sect,c.team,c.score,c.hero.weapon,c.hero.offer,c.zone,c.wild,c.hero.karma,c.hero.get("life",{}).get("look",[]),c.get("alt",0.),c.get("dash",0.),c.get("fly",false),companion(c.hero),maxf(0.,c.get("anim_until",0.)-now),maxf(0.,c.get("guard_until",0.)-now),c.get("style",""),c.get("health",100),c.get("ack",0)])
+		rows.append([c.id,display(c.key),c.x,c.y,c.hero.level,c.hero.sect,c.team,c.score,c.hero.weapon,c.hero.offer,c.zone,c.wild,c.hero.karma,c.hero.get("life",{}).get("look",[]),c.get("alt",0.),c.get("dash",0.),c.get("fly",false),companion(c.hero),maxf(0.,c.get("anim_until",0.)-now),maxf(0.,c.get("guard_until",0.)-now),c.get("style",""),c.get("health",100),c.get("ack",0),c.get("site",-1),c.get("stage",0),c.get("run",false)])
 	for c in clients.values():
-		if c.get("inside",false) and not c.play and (slow or c.get("fluid",false)):send(c,{"t":"plaza","field":frontier.field(c),"encounter":frontier.snap(c,now),"list":rows,"id":c.id,"bid":lot(),"left":seconds_left()})
+		if c.get("inside",false) and not c.play and (slow or c.get("fluid",false)):
+			var visible=rows.filter(func(r):return r[23]==c.get("site",-1) and (r[23]<0 or r[10]==c.zone))
+			send(c,{"t":"plaza","field":frontier.field(c),"encounter":frontier.snap(c,now),"list":visible,"id":c.id,"bid":lot(),"left":seconds_left()})
 func social(c,m):
 	if c.play or c.room!="":return
 	var op=m.get("op","")
@@ -498,6 +510,13 @@ func social(c,m):
 			Trail.destination(c,c.hero.trail.zone)
 		return
 	if not c.inside:return
+	if c.explore:
+		if op in ["explore","return","tunnel","warp","height"]:
+			explore_action(c,op,m)
+			return
+		if op in ["walk","travel"]:return
+		if c.site>=0 and op not in ["leave","move","chat","strike","bolt","release","guard","windup","cancel","heal","group","guide","bless"]:return
+		if c.site>=0 and not X.battle(c.zone,c.site) and op in ["strike","bolt","release","guard","windup"]:return
 	var target=clients.get(int(m.to)) if typeof(m.get("to"))==TYPE_FLOAT else null
 	if target!=null and (not target.inside or target.play):target=null
 	if op in ["buy","offer","friend","mine","bid"]:
@@ -508,6 +527,9 @@ func social(c,m):
 		c.next_write=Time.get_ticks_msec()+400
 		var saved=c.hero.duplicate(true)
 		var note=Atlas.visit(c,saved,int(Time.get_unix_time_from_system()))
+		if c.explore and note!="":
+			var idx=X.near(c.zone,Vector2(c.x,c.y))
+			if idx>=0:saved.journeys.known[c.zone]|=1<<idx
 		if note!="" and (saved==c.hero or persist(c,saved)):send(c,{"t":"notice","msg":note})
 		return
 	if op in ["route","guide","bless","spring","shrine"]:
@@ -538,7 +560,7 @@ func social(c,m):
 		"wild":
 			if not c.hero.rest:c.wild=not c.wild
 		"challenge":
-			if target==null or target.id==c.id or not target.wild or not c.wild or c.zone!=target.zone or target.room!="" or c.hero.rest or target.hero.rest:return
+			if target==null or target.id==c.id or not target.wild or not c.wild or c.zone!=target.zone or c.site!=target.site or target.room!="" or c.hero.rest or target.hero.rest:return
 			for peer in [c,target]:
 				peer.mode="wild"
 				peer.arm=peer.hero.weapon
@@ -568,7 +590,8 @@ func social(c,m):
 				spoils.ore+=1
 				spoils.dao[spoils.life.journey.focus]+=2
 				spoils.wins+=1
-				if spoils.has("trail"):Trail.hunt(spoils,c.zone)
+				if player.get("site",-1)>=0:spoils.journeys.won[c.zone]|=1<<player.site
+				elif spoils.has("trail"):Trail.hunt(spoils,c.zone)
 				if orders.member.has(player.key):spoils.dao[spoils.life.journey.focus]+=orders.houses[orders.member[player.key]].build[7]
 				if not spoils.has("asc"):continue
 				var area=frontier.area(frontier.sector(c))
@@ -593,6 +616,10 @@ func social(c,m):
 			if c.hero.level<9:
 				send(c,{"t":"notice","msg":"Voo de espada • alcance o Fluxo de Qi"})
 				return
+			if c.explore and c.get("fly",false) and X.blocked(c.zone,-1,Vector2(c.x,c.y)):
+				send(c,{"t":"notice","msg":"Pouse em terreno livre"})
+				return
+			c.ceiling=1.7
 			c.fly=not c.get("fly",false)
 		"move":
 			if c.protocol!=800 or c.hero.rest:return
@@ -605,6 +632,7 @@ func social(c,m):
 				moved.trail.step=2 if c.zone==1 else 1
 				persist(c,moved)
 			c.walk=vec.limit_length()
+			c.run=c.explore and m.get("run")==true
 			if c.fluid and typeof(m.get("seq"))==TYPE_FLOAT and m.seq>=0 and m.seq<100000000:c.ack=int(m.seq)
 			c.until=Time.get_ticks_msec()+320
 			if m.get("jump")==true and c.get("alt",0.)==0:c.velocity=5.
@@ -1034,3 +1062,89 @@ func relics(c,m):
 			if ad.is_empty() or ad.to not in ["",c.hero.get("alias","")]:continue
 			rows.append([display(key),ad.price,ad.it,ad.token,ad.to!=""])
 		send(c,{"t":"relics","rows":rows.slice(int(ix)*32,int(ix)*32+32)})
+
+func land_at(c,i,v):
+	Rhythm.clear(c)
+	c.site=i
+	c.stage=0
+	c.x=v.x
+	c.y=v.y
+	c.alt=0.
+	c.fly=false
+	c.velocity=0.
+	c.wild=false
+	c.run=false
+	c.walk=Vector2.ZERO
+func explore_action(c,op,m):
+	var now=Time.get_ticks_msec()
+	if now<c.get("trip",0) or c.hero.rest or c.get("health",100)<=0:return
+	c.trip=now+320
+	var z=c.zone
+	var at=Vector2(c.x,c.y)
+	var i=c.site
+	if op=="height":
+		if c.get("fly",false):c.ceiling=clampf(c.get("ceiling",1.7)+(1.25 if m.get("up")==true else -1.25),1.7,8.)
+		return
+	if op=="tunnel":
+		if i in [3,4] and X.done(c.hero,z,i) and at.distance_to(X.goal(z,i,2))<=1.7:
+			land_at(c,-1,X.point(z,7-i))
+		return
+	if op=="return":
+		if i>=0:land_at(c,-1,X.point(z,i))
+		return
+	if c.get("fly",false) or c.get("alt",0.)>.05:return
+	if op=="warp":
+		var target=m.get("zone")
+		if i!=-1 or typeof(target)!=TYPE_FLOAT or not is_finite(target) or target<0 or target>=10 or floor(target)!=target:return
+		if not X.known(c.hero,int(target),10):return
+		var next=c.hero.duplicate(true)
+		next.trail.zone=int(target)
+		if target==1 and next.trail.step<=1:next.trail.step=2
+		if persist(c,next):
+			c.zone=int(target)
+			land_at(c,-1,X.point(c.zone,10))
+		return
+	var p=c.hero.duplicate(true)
+	if i<0:
+		i=X.near(z,at)
+		if i<0:return
+		var category=X.kind(z,i)
+		if category=="Masmorra" and i==6 and not X.done(p,z,5):
+			send(c,{"t":"notice","msg":"Área proibida • conclua "+X.title(z,5)})
+			return
+		var fresh=not X.known(p,z,i)
+		var notice=X.title(z,i)
+		if i<4:
+			var info=Atlas.visit(c,p,int(Time.get_unix_time_from_system()))
+			if info!="":notice=info
+		elif fresh:
+			var reward=24 if category=="Segredo" else 8
+			X.pay(p,reward)
+			notice+="  +%d pedras"%reward
+			if category=="Veio de Qi":
+				p.qi=mini(p.cap,p.qi+25)
+				notice+=" • Qi absorvido"
+		p.journeys.known[z]|=1<<i
+		if p!=c.hero and not persist(c,p):return
+		if category not in ["Segredo","Formação","Veio de Qi","Cume"]:land_at(c,i,X.gate_pos(z,i))
+		send(c,{"t":"notice","msg":notice})
+		return
+	if X.done(p,z,i) or at.distance_to(X.goal(z,i,c.stage))>1.7:return
+	if c.stage<2:
+		c.stage+=1
+		var msg="Selo ativado • %d/3"%c.stage
+		if X.kind(z,i) in ["Cidade","Vila","Seita","Mosteiro"]:
+			var clues=["Procure o jardim ao norte, além da estrada.","Um poço brilha no extremo leste.","Há uma lápide a oeste, além do cume.","Ao sul, a lua toca um cristal.","O arquivo fica a noroeste do centro."]
+			msg=clues[(z+i)%5] if c.stage==1 else "Mestre • O cofre ao norte é seu. Procure o brilho dourado."
+		send(c,{"t":"notice","msg":msg})
+		return
+	if X.battle(z,i) and not (p.journeys.won[z]&(1<<i)):
+		send(c,{"t":"notice","msg":"Derrote o guardião para abrir o cofre"})
+		return
+	p.journeys.cleared[z]|=1<<i
+	var reward=75 if X.battle(z,i) else 20
+	X.pay(p,reward)
+	if X.kind(z,i)=="Caverna":
+		p.ore+=3
+		p.life.ore=p.ore
+	if persist(c,p):send(c,{"t":"notice","msg":"Expedição completa • +%d pedras"%reward})

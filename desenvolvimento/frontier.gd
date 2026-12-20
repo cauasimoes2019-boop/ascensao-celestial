@@ -1,8 +1,10 @@
 extends RefCounted
+const X=preload("res://expedition.gd")
 const Atlas=preload("res://continent.gd")
 const R=preload("res://rhythm.gd")
 var areas={}
 func sector(c):
+	if c.get("site",-1)>=0:return 100+c.site*10+c.zone
 	if not c.get("continent",false) or not c.zone:return c.zone
 	var best=INF
 	var key=c.zone
@@ -16,18 +18,23 @@ func sector(c):
 func field(c):
 	if not c.get("continent",false):return []
 	var out=[int(Time.get_unix_time_from_system()),sector(c)/10]
+	if c.get("site",-1)>=0:return out
 	if c.zone:
 		for i in 5:
 			var a=area(c.zone+10*i)
 			out.append([a.pos.x,a.pos.y,a.hp,a.elite])
 	return out
+func origin(zone):
+	return R.CENTER if zone>=100 else Atlas.camp(zone/10)
+func champion(zone):
+	return zone>=100 and X.kind(zone%10,(zone-100)/10)=="Chefe"
 func area(zone):
 	if not areas.has(zone):
-		var hp=110+(zone%10)*35
-		areas[zone]={"pos":Atlas.camp(zone/10),"stun":0.,"guard":0.,"clock":0.,"pattern":0,"moving":false,"elite":false,"event":0,"round":0,"hp":hp,"max":hp,"hit":{},"counter":0.,"respawn":0.,"harvest":0.}
+		var hp=(110+(zone%10)*35)*(2 if champion(zone) else 1)
+		areas[zone]={"pos":origin(zone),"stun":0.,"guard":0.,"clock":0.,"pattern":0,"moving":false,"elite":champion(zone),"event":0,"round":0,"hp":hp,"max":hp,"hit":{},"counter":0.,"respawn":0.,"harvest":0.}
 	return areas[zone]
 func snap(c,now):
-	if not c.zone:return []
+	if not c.zone or not X.battle(c.zone,c.get("site",-1)):return []
 	var a=area(sector(c))
 	var frame=[a.hp,a.max,c.get("health",100),maxf(0.,a.counter-now),maxf(0.,a.respawn-now),maxf(0.,a.harvest-now),maxf(0.,c.get("revive",0.)-now),a.event,a.elite]
 	if c.get("fluid",false):
@@ -42,7 +49,7 @@ func act(c,op,clients,now):
 		if c.get("healing",0.)>now:return []
 		c.healing=now+8
 		for b in clients.values():
-			if not b.inside or b.play or b.zone!=c.zone or b.get("health",100)<=0:continue
+			if not b.inside or b.play or b.zone!=c.zone or b.get("site",-1)!=c.get("site",-1) or b.get("health",100)<=0:continue
 			if b.id==c.id or (c.team and b.team==c.team and Vector2(c.x,c.y).distance_to(Vector2(b.x,b.y))<=3):
 				b.health=mini(100,b.get("health",100)+25)
 		return []
@@ -81,7 +88,7 @@ func tick(clients,now):
 		var a=areas[z]
 		if a.hp<=0 and now>=a.respawn:
 			a.round+=1
-			a.elite=a.round%3==2
+			a.elite=champion(z) or a.round%3==2
 			a.event=randi_range(0,3)
 			a.max=(110+(z%10)*35)*(2 if a.elite else 1)
 			a.hp=a.max
@@ -102,11 +109,12 @@ func tick(clients,now):
 				target=b
 		if legacy:a.pos=R.CENTER
 		elif target==null:
-			var patrol=Atlas.camp(z/10)
-			if z>=10:patrol+=Vector2.from_angle(now*.55+z)*1.65
+			var patrol=origin(z)
+			if z>=10 and z<100:patrol+=Vector2.from_angle(now*.55+z)*1.65
 			a.pos=a.pos.move_toward(patrol,dt*2.)
 		elif a.stun<=now and a.counter-now>.58 and closest>1.18:
-			a.pos=a.pos.move_toward(Vector2(target.x,target.y),minf(closest-1.18,dt*(2.7 if a.pattern==1 else 1.6)))
+			var next=a.pos.move_toward(Vector2(target.x,target.y),minf(closest-1.18,dt*(2.7 if a.pattern==1 else 1.6)))
+			a.pos=X.slide(target.zone,target.site,a.pos,next) if z>=100 else next
 		if not a.counter or now<a.counter:continue
 		var any=false
 		for c in clients.values():
@@ -128,6 +136,7 @@ func tick(clients,now):
 					var point=Vector2(c.x,c.y)
 					var end=point+a.pos.direction_to(point)*.68
 					var pushed=Atlas.bounds(end) if c.get("continent",false) else R.clamp_point(end)
+					if c.get("explore",false):pushed=X.slide(c.zone,c.site,point,end)
 					c.x=pushed.x
 					c.y=pushed.y
 			c.health=maxi(0,c.get("health",100)-amount)
@@ -143,5 +152,5 @@ func tick(clients,now):
 	for c in clients.values():
 		if c.get("health",100)==0 and now>=c.revive:
 			c.health=100
-			c.x=1
-			c.y=1
+			c.x=5.5 if c.get("site",-1)>=0 else 1
+			c.y=13.5 if c.get("site",-1)>=0 else 1

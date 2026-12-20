@@ -1,6 +1,12 @@
 extends RefCounted
 const Atlas=preload("res://continent.gd")
 const R=preload("res://rhythm.gd")
+const X=preload("res://expedition.gd")
+var zone=-1
+var site=-1
+var fly=false
+func project(v):
+	return X.slide(zone,site,point,v,fly) if zone>=0 else Atlas.bounds(v)
 var point=Vector2.ZERO
 var target=Vector2.ZERO
 var velocity=Vector2.ZERO
@@ -120,7 +126,7 @@ func step(dt,v,speed,air):
 	if v.length()<.07:run=Vector2.ZERO
 	velocity=Vector2.ZERO if run==Vector2.ZERO else velocity.move_toward(run,dt*38.)
 	var slice=minf(dt,dash)
-	point=Atlas.bounds(point+dodge*9.*slice+velocity*(dt-slice))
+	point=project(point+dodge*9.*slice+velocity*(dt-slice))
 	dash-=slice
 	if slice>0:
 		history.push_front([slice,dodge*9.])
@@ -134,10 +140,10 @@ func step(dt,v,speed,air):
 			estimate+=entry[1]*minf(entry[0],remaining)
 			remaining-=entry[0]
 			if remaining<=0:break
-		estimate=Atlas.bounds(estimate)
+		estimate=project(estimate)
 		var error=estimate-point
 		if error.length()>.035 or run==Vector2.ZERO:
-			point=Atlas.bounds(point+(error*(1.-exp(-dt*(12. if error.length()>.65 else 5.)))).limit_length(dt*2.2))
+			point=project(point+(error*(1.-exp(-dt*(12. if error.length()>.65 else 5.)))).limit_length(dt*2.2))
 func camera(o,a,dt):
 	var g=o.g
 	if not framed:
@@ -145,7 +151,7 @@ func camera(o,a,dt):
 		orbit=o.turn
 		framed=true
 	var pivot=a.position
-	pivot.y=lerpf(o.terrain(a.position),pivot.y,.42)
+	pivot.y=lerpf(o.terrain(a.position),pivot.y,.94 if fly else .42)
 	camera_anchor=camera_anchor.lerp(pivot,1.-exp(-dt*17.))
 	orbit=lerp_angle(orbit,o.turn,1.-exp(-dt*21.))
 	var boom=Vector3(0,3.45,4.45) if g.path.data.close else Vector3(0,4.65,6.65)

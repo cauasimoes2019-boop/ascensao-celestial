@@ -121,7 +121,7 @@ func backdrop():
 	diamond(p,18,GOLD)
 	diamond(p,10,GOLD,true)
 	line(p-Vector2(0,25),p+Vector2(0,25),GOLD,1)
-	txt("C O N T I N E N T E   V I V O    •    0.13.0-A",l+54,v+74,18,GOLD)
+	txt("C O N T I N E N T E   V I V O    •    0.13.0-B",l+54,v+74,18,GOLD)
 	if game.scene=="title":game.gate.title(self,l,v)
 	elif game.scene=="account":game.online.account.draw(self,l,v)
 	elif game.scene=="life":game.gate.panel(self,l,v)

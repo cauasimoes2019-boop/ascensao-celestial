@@ -207,6 +207,8 @@ func motion_library():
 	var library=AnimationLibrary.new()
 	var idle=anim.get_animation("Breathe")
 	var poses={
+		"Swim":{"Chest":.58,"ArmR":-1.17,"ArmL":-1.17,"KneeR":.43,"KneeL":.43},
+		"Climb":{"Chest":.24,"ArmR":-1.84,"ArmL":-1.84,"KneeR":.89,"KneeL":.89,"ThighL":-.84,"ThighR":-.84},
 		"Rise":{"Chest":.22,"ThighL":-.88,"ThighR":.24,"KneeL":1.05,"KneeR":.44,"ArmR":-.71,"ArmL":.6,"ElbowR":-.55},
 		"Float":{"Chest":-.1,"ThighL":-.38,"ThighR":-.22,"KneeR":.76,"ArmR":-.9,"ArmL":-.78,"Tail":.68},
 		"Land":{"Chest":.48,"ThighL":-.87,"ThighR":-.79,"KneeL":1.23,"KneeR":1.19,"ArmL":.46,"ArmR":.41},
@@ -222,11 +224,19 @@ func motion_library():
 			clip_data.track_set_path(track,path)
 			var neutral=idle.track_get_key_value(i,0)
 			var rotated=neutral*Quaternion(Vector3.RIGHT,poses[label].get(bone,0.))
+			if label in ["Swim","Climb"]:
+				clip_data.length=1.16 if label=="Swim" else .86
+				clip_data.loop_mode=Animation.LOOP_LINEAR
+				var amplitude={"Arm":1.18,"Knee":.38,"Thigh":-.49,"Elbow":-.32}.get(bone.left(-1),0.)
+				for j in 9:
+					var phase=TAU*j/8.+(PI if bone.ends_with("L") else 0.)
+					clip_data.rotation_track_insert_key(track,clip_data.length*j/8.,rotated*Quaternion(Vector3.RIGHT,amplitude*sin(phase)))
+				continue
 			clip_data.rotation_track_insert_key(track,0.,rotated)
 			clip_data.rotation_track_insert_key(track,.25,neutral if label=="Land" else rotated)
 		library.add_animation(label,clip_data)
 	anim.add_animation_library("Field",library)
-func field_pose(t,run,swing,dash,guard,hurt,heavy,air,up,land,charge,dead,freeze,combo):
+func field_pose(t,run,swing,dash,guard,hurt,heavy,air,up,land,charge,dead,freeze,combo,terrain_pose=""):
 	if grade!=realm:
 		realm=grade
 		var hue=Color(SPIRIT[clampi(grade,0,11)])
@@ -244,7 +254,7 @@ func field_pose(t,run,swing,dash,guard,hurt,heavy,air,up,land,charge,dead,freeze
 		weave.set_shader_parameter("speed",clampf(run,0.,1.))
 		weave.set_shader_parameter("dusk",skin.get_shader_parameter("dusk"))
 	if not anim.has_animation_library("Field"):motion_library()
-	var extra=""
+	var extra=terrain_pose
 	if air:extra="Field/Rise" if up else "Field/Float"
 	elif land>0:extra="Field/Land"
 	if charge:extra="Field/Draw"

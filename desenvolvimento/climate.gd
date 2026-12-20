@@ -67,7 +67,7 @@ func build(h,g):
 					for k in 4:geo.tile(p+Vector3(k*.82-1.23,3.97,0),.55,.42,1.75,"945447")
 					if j%3==0:h.sc.part(h,"Pavilion",p+Vector3.UP*3.93,.93)
 				h.sc.part(h,"Pagoda",Vector3(d*3.6,0,-21),1.71)
-				item(h,"Weaver",Vector3(d*3.55,0,-1.9),.89,-d*PI/2)
+				item(h,"Weaver",Vector3(d*3.55,0,-6.6),.89,-d*PI/2)
 			4:
 				for i in 12:
 					var p=Vector3(d*(3.9+rng.randf()*1.3),0,-17.+i*3.1)

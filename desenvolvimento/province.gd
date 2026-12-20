@@ -5,11 +5,15 @@ const Geo=preload("res://shapes.gd")
 const TURF=["72966d","417b5b","74989b","8d807e","948a6a","553655","ae5849","dcac64","549d96","d3e3ef"]
 const LEAVES=["f49d9a","58a669","379594","e26965","c4954b","a55dba","f5723e","dbae45","46ae95","effaff"]
 const STONE=["42596a","335d58","5a7586","604957","756455","473452","784546","ac6846","3a747c","7f98ae"]
+var outposts=preload("res://outposts.gd").new()
+const X=preload("res://expedition.gd")
 var grove
 var climate=preload("res://climate.gd").new()
 var sun=DirectionalLight3D.new()
 var mantle_mesh
 func height_at(p):
+	var height=X.climb(z,X.C+Vector2(p.x,p.z)/X.SCALE)
+	if height>0:return minf(4.34,height*5.31+.06)
 	if grove:return grove.altitude(p)
 	if z in [0,3,8]:return 0.
 	var q=Vector2(absf(p.x),absf(p.z))
@@ -59,7 +63,7 @@ func make(g,zone):
 		grove.setup(self,g,floor_mesh)
 	for i in (0 if grove else 68):
 		var t=i*TAU/68
-		var pos=Vector3(40*cos(t),-2,34*sin(t))
+		var pos=Vector3(59*cos(t),-2,50*sin(t))
 		var high=rng.randf_range(6,18)*(1.48 if z in [2,9] else .68 if z in [6,8] else 1.)
 		if z==8 and pos.z<0:continue
 		if z==7:high*=.43
@@ -67,7 +71,7 @@ func make(g,zone):
 		if z in [2,9]:geo.rock(pos+Vector3.UP*high*.78,Vector3(2.94,high*.27,2.62),"e2eff4")
 	for i in 4:
 		var dest=A.neighbor(z,i)
-		var end=R.world(A.C+A.DIR[i]*A.HALF)
+		var end=R.world(A.C+A.DIR[i]*X.HALF)
 		if dest>=0:
 			sc.part(self,"Arch",end*.98,1.14,i*PI*.5)
 			geo.ring(end*.96+Vector3.UP*.032,1.25,.12,"fbd681",28)
@@ -121,6 +125,7 @@ func make(g,zone):
 		climate.build(self,g)
 		mantle_mesh=climate.pieces["Mantle"]
 		if z in [2,9]:forest(g.path.data.low)
+	outposts.build(self)
 	geo.build(self).material_override=sc.rocks
 	geo=null
 	for i in (5 if z else 0):
@@ -206,6 +211,7 @@ func tick(o):
 	grass.set_shader_parameter("dusk",sc.dusk)
 	if not o.avatars.has(o.local_id):return
 	var a=o.avatars[o.local_id]
+	if o.hero.has("journeys"):outposts.tick(o,a)
 	sun.rotation_degrees=Vector3(-54.+sc.dusk*21.,-37.+sc.dusk*65.,0.)
 	if grove:
 		sc.env.fog_depth_end=55.

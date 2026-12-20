@@ -5,6 +5,10 @@ var flying=false
 var encounter=[]
 var field=[]
 var province
+const X=preload("res://expedition.gd")
+var site=-1
+var stage=0
+var running=false
 var enemy
 var api=""
 var linked=false
@@ -156,7 +160,7 @@ func _process(dt):
 		return
 	if ws.get_ready_state()!=WebSocketPeer.STATE_OPEN: return
 	if not logged:
-		send({"t":"auth","v":VERSION,"build":1200,"ticket":ticket,"recover":recovery})
+		send({"t":"auth","v":VERSION,"build":1302,"ticket":ticket,"recover":recovery})
 		logged=true
 	while ws.get_available_packet_count()>0:
 		clock=0
@@ -187,15 +191,24 @@ func _process(dt):
 						compass.pos=Vector2(a[2],a[3])
 						wild=a[11]
 						flying=a.size()>16 and a[16]
-					if a[0]==local_id and a.size()>10 and (zone!=int(a[10]) or not is_instance_valid(province)):
+					if a[0]==local_id:stage=int(a[24]) if a.size()>24 else 0
+					var next_site=int(a[23]) if a.size()>23 else -1
+					if a[0]==local_id and a.size()>10 and (zone!=int(a[10]) or site!=next_site or not is_instance_valid(province)):
+						site=next_site
 						zone=int(a[10])
 						if g.scene=="plaza":
 							clear_world()
 							g.terrace.hide()
 							g.land.hide()
-							province=preload("res://province.gd").new()
-							province.make(g,zone)
-							if zone:compass.landmarks(g)
+							drive.zone=zone
+							drive.site=site
+							if site>=0:
+								province=preload("res://interior.gd").new()
+								province.make(g,zone,site)
+							else:
+								province=preload("res://province.gd").new()
+								province.make(g,zone)
+								if zone:compass.landmarks(g)
 					if a[0]==local_id:drive.receive(self,a,next)
 			"chat":
 				if muted:continue
@@ -408,7 +421,7 @@ func motion(jump=false,roll=false):
 		drive.evade(v)
 		g.audio.play("dash")
 	if jump and not drive.was_air and not flying:drive.vertical=5.
-	send({"t":"social","op":"move","seq":drive.stamp(),"x":v.x,"y":v.y,"jump":jump,"roll":roll})
+	send({"t":"social","op":"move","run":running,"seq":drive.stamp(),"x":v.x,"y":v.y,"jump":jump,"roll":roll})
 	moving=v.length()>.01
 	step_timer=.05
 var compass=preload("res://compass.gd").new()
@@ -421,6 +434,7 @@ func clear_world():
 	if is_instance_valid(province):province.queue_free()
 	province=null
 	compass.route=-1
+	compass.map_grid=null
 	drive.reset()
 	compass.swing=0.
 	compass.flash=0.
@@ -447,7 +461,9 @@ func world(dt):
 	if zone and encounter.size()>=7:
 		if not is_instance_valid(enemy):
 			enemy=preload("res://spirits.gd").new()
-			enemy.make(g,[0,2,9,11,7,10,8,5,6,4][zone],2,true)
+			var species=[0,2,9,11,7,10,8,5,6,4][zone]
+			if site>=0:species=([0,1,3,0,9,7,8,5,6,4][zone] if site==9 else 10 if site==6 and zone==9 else (zone+site)%12)
+			enemy.make(g,species,2,true)
 			enemy.scale=Vector3.ONE*1.38
 		enemy.visible=encounter[0]>0
 		enemy.scale=Vector3.ONE*(1.78 if encounter.size()>=9 and encounter[8] else 1.38)
@@ -516,7 +532,8 @@ func world(dt):
 		var rate=minf(1.,delta.length()*5.)
 		if self_player:
 			var input=g.stick.rotated(-turn) if not hero.rest else Vector2.ZERO
-			drive.step(dt,input,R.rate(hero.get("mount",false),flying),alt)
+			drive.fly=flying
+			drive.step(dt,input,X.rate(zone,site,drive.point,hero,flying,running),alt)
 			var predicted=R.world(drive.point)
 			predicted.y=maxf(drive.jump,alt)+terrain(predicted)
 			a.position.x=predicted.x
@@ -525,6 +542,11 @@ func world(dt):
 			delta=Vector3(drive.velocity.x,0,drive.velocity.y)
 			rate=drive.velocity.length()/R.SPEED
 		else:a.position=a.position.lerp(pos,1.-exp(-dt*15.))
+		var swimming=site<0 and not row[16] and row[4]<27 and X.water(zone,Vector2(row[2],row[3]))
+		if swimming:a.rig.position.y=-.48+.035*sin(g.time*4.)
+		if row[16] and a.has_node("Spirit") and pet.size()==4 and pet[3]:
+			a.get_node("Spirit").position.y=.12*sin(g.time*4.)
+			a.get_node("Flight").hide()
 		var swing=compass.swing if self_player else row[18] if row.size()>18 else 0.
 		var guard=drive.guard if self_player else row[19] if row.size()>19 else 0.
 		var heavy=drive.trace>0 if self_player else row.size()>20 and row[20]=="release"
@@ -535,7 +557,11 @@ func world(dt):
 		a.skin.set_shader_parameter("dusk",g.scape.dusk)
 		a.eyes.set_shader_parameter("dusk",g.scape.dusk)
 		var roll=drive.dash if self_player else row[15]
-		a.field_pose(g.time,rate,swing,roll,guard,drive.hurt if self_player else 0.,heavy,maxf(alt,drive.jump if self_player else 0.)>.06,drive.vertical>0,drive.landing if self_player else 0.,charging,row.size()>21 and row[21]<=0,drive.freeze if self_player else 0.,drive.combo)
+		var terrain_pose=""
+		if site<0 and not row[16] and rate>.12:
+			if swimming:terrain_pose="Field/Swim"
+			elif X.climb(zone,Vector2(row[2],row[3]))>0:terrain_pose="Field/Climb"
+		a.field_pose(g.time,rate,swing,roll,guard,drive.hurt if self_player else 0.,heavy,maxf(alt,drive.jump if self_player else 0.)>.06,drive.vertical>0,drive.landing if self_player else 0.,charging,row.size()>21 and row[21]<=0,drive.freeze if self_player else 0.,drive.combo,terrain_pose)
 		if self_player:drive.camera(self,a,dt)
 	for id in avatars.keys():
 		if not seen.has(id):
