@@ -2,11 +2,15 @@
 
 RPG de cultivação e artes marciais em português para Android ARM64. Alfa de testes com controle por toque.
 
-**[Baixar APK mais recente para Android ARM64](https://github.com/cauasimoes2019-boop/ascensao-celestial/releases/latest/download/Ascensao-Celestial.apk)**
+**[Baixar APK oficial — Jade Nova 0.8.0 (Android ARM64)](https://github.com/cauasimoes2019-boop/ascensao-celestial/releases/download/v0.8.0/Ascensao-Celestial-Jade-Nova-0.8.0.apk)** · [Release e código-fonte](https://github.com/cauasimoes2019-boop/ascensao-celestial/releases/tag/v0.8.0)
 
-Abra o arquivo **Ascensao-Celestial.apk** em Downloads e instale **Ascensão Celestial Jade**. Se usava a versão 0.2.0, mantenha o aplicativo antigo para preservar seu personagem. Jade é uma instalação separada e não importa o progresso da versão antiga.
+## Jade Nova • 0.8.0
 
-O instalador 0.5.1 já inclui as raízes. Para receber o conteúdo 0.7.0, abra **Atualizações → Baixar → Fechar jogo**. Abra novamente e confira **0.7.0** no Vale das Lanternas. Nas próximas atualizações de conteúdo, use o mesmo menu.
+Instalação separada com nova assinatura e canal de conteúdo `jade2`. O servidor 0.8 está em produção; a migração e recuperação foram validadas com personagens de teste. O backup pré-migração foi verificado no volume do servidor. A instalação e os controles em Android físico ainda exigem validação.
+
+**Não desinstale a edição anterior.** No jogo antigo, gere e guarde a chave privada de recuperação online; para o personagem offline, copie o código em **Arquivo**. Abra Jade Nova, recupere o personagem e confira seu progresso antes de apagar dados. Em versões seguintes, use **Atualizações → Baixar → Fechar jogo**. Atualizações nativas podem exigir um APK.
+
+[Edição Jade 0.5.1 (legado)](https://github.com/cauasimoes2019-boop/ascensao-celestial/releases/tag/v0.5.1). A edição antiga continua no canal `jade`.
 
 ## Mundo dos Cultivadores • 0.7.0
 
@@ -77,6 +81,6 @@ O servidor público experimental aceita partidas ranqueadas, salas privadas e ch
 
 ## Distribuição
 
-Este repositório contém os arquivos de distribuição. Use o link de instalação acima. As partes em instalador-jade são montadas automaticamente pelo GitHub. Baixe somente o APK completo. O jogo verifica a assinatura do manifesto e a integridade dos pacotes. O arquivo instalador-jade/SHA256 identifica o APK Jade. Atualizações do motor ou do código nativo podem exigir outro APK.
+Este repositório contém os arquivos de distribuição. Baixe o APK completo na release oficial. O jogo verifica a assinatura do manifesto e a integridade dos pacotes. O canal Jade Nova está em `jade2/`, separado do legado. Os hashes de distribuição estão em `SHA256SUMS`. Atualizações do motor ou do código nativo podem exigir outro APK.
 
 Produzido com Godot Engine. [Licença e créditos](https://godotengine.org/license/). Fontes Cinzel e Outfit sob SIL Open Font License.
