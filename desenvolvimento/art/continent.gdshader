@@ -1,12 +1,21 @@
 shader_type spatial;
-render_mode unshaded, cull_disabled;
+render_mode ambient_light_disabled, specular_disabled, cull_disabled;
 uniform vec3 grass:source_color;
 uniform vec3 soil:source_color;
 uniform float dusk;
 uniform float width;
+uniform int zone;
+uniform float storm;
+float elevation(vec2 v){
+ vec2 q=abs(v);
+ float d=min(min(q.x,q.y),min(abs(q.x-17.94),abs(q.y-13.12)));
+ d=min(d,abs(v.x-9.-1.32*sin(v.y*.24))-width);
+ float scale=(zone==2 || zone==9)?2.45:(zone==7?1.85:.95);
+ return (zone==0 || zone==3 || zone==8)?0.:scale*smoothstep(1.6,5.75,d)*(.71+.32*sin(v.x*.57+v.y*.27)+.23*cos(v.y*.62));
+}
 uniform bool city;
 varying vec2 p;
-void vertex(){p=VERTEX.xz;}
+void vertex(){p=VERTEX.xz;VERTEX.y+=elevation(p);}
 float noise(vec2 x){
  vec2 i=floor(x),u=fract(x);
  u=u*u*(3.-2.*u);
@@ -37,5 +46,25 @@ void fragment(){
   c=mix(vec3(.056,.26,.35),vec3(.3,.73,.71),.4+.28*flow+.29*exp(d));
   c+=vec3(.56,.64,.64)*max(smoothstep(.89,1.,flow),smoothstep(-.18,.0,d));
  }
+ if(zone==6)c=mix(c,vec3(.68,.29,.13),smoothstep(.55,.84,n)*.65);
+ if(zone==7)c*=.96+.04*sin(p.y*12.+sin(p.x*2.)+n);
+ if(zone==9)c+=vec3(.15)*smoothstep(.51,.7,n);
+ if(zone==5 && d<0.)c=mix(vec3(.48,.046,.04),vec3(1.,.54,.1),n+.18*sin(TIME*2.+p.y*6.));
+ if(zone==8 && length(p*vec2(.033,.043))>.94+.053*n){
+  float wave=sin(p.y*12.+sin(p.x*2.)+TIME*1.85);
+  c=mix(vec3(.04,.37,.46),vec3(.26,.76,.74),.53+.28*wave);
+  c+=vec3(.55)*(1.-smoothstep(.97,1.03,length(p*vec2(.033,.043))-.03*n));
+ }
+ if(zone==0 || zone==3){
+  float lamp_dist=length(vec2(q.x-1.62,mod(q.y-2.8,3.8)-1.9));
+  c+=vec3(.94,.39,.06)*exp(-lamp_dist*lamp_dist*.46)*dusk;
+ }
+ c*=1.-.2*storm;
+ if(zone==5){float fissure=1.-smoothstep(.012,.042,abs(noise(p*1.34)-.52));c+=vec3(1.,.27,.043)*fissure*smoothstep(.28,.66,n);}
  ALBEDO=c*mix(vec3(1.),vec3(.34,.48,.72),dusk);
+ if(zone==5){ALBEDO+=vec3(.84,.18,.025)*exp(-max(0.,d)*2.2)*(.81+.18*sin(p.y*4.+TIME*2.));}
+}
+
+void light(){
+ DIFFUSE_LIGHT+=vec3(.52,.60,.7)+vec3(.48,.40,.30)*ATTENUATION;
 }

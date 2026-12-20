@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode cull_disabled,unshaded;
+render_mode cull_disabled,ambient_light_disabled, specular_disabled;
 uniform float dusk;
 uniform float rain;
 uniform float detail;
@@ -55,4 +55,8 @@ void fragment(){
  fire+=exp(-.38*(row*row+village.x*village.x*.18))*(1.-smoothstep(4.2,6.2,village.y));
  fire+=exp(-.6*dot(village-vec2(1.6,1.4),village-vec2(1.6,1.4)));
  ALBEDO+=vec3(.46,.223,.054)*fire*(.13+dusk*.8)*(.94+.05*sin(4.*TIME+p.x*.75));
+}
+
+void light(){
+ DIFFUSE_LIGHT+=vec3(.52,.60,.7)+vec3(.48,.40,.30)*ATTENUATION;
 }

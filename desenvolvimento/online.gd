@@ -482,8 +482,9 @@ func world(dt):
 				var look=row[13]
 				actor.customize(int(look[0]),int(look[1]),int(look[2]),int(look[3]),int(look[4]),int(look[5]))
 			actor.equip(int(row[8]))
-			if is_instance_valid(province) and province.grove:
-				actor.mantle_on(province.grove.pieces["Mantle"],float(id))
+			if is_instance_valid(province) and province.mantle_mesh:
+				actor.mantle_on(province.mantle_mesh,float(id))
+				actor.contact.visible=not province.sun.shadow_enabled
 			var blade=preload("res://shapes.gd").new()
 			blade.beam(Vector3(0,.025,-.9),Vector3(0,.025,1.65),.19,.01,"abf6f1",6,.35)
 			blade.beam(Vector3(-.32,.05,-.78),Vector3(.32,.05,-.78),.06,.06,"ffbf56")

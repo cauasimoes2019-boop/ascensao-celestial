@@ -21,7 +21,16 @@ var faces=[]
 var gear=[]
 var eyes=ShaderMaterial.new()
 var shell
+var robes=[]
+var style_index=0
 var grade=0
+var strike_clip=""
+var resting=false
+var realm=-1
+var insignia
+var seal_material=StandardMaterial3D.new()
+var contact
+const SPIRIT=["afebdf","63f7c6","58cefc","f8ca55","ba98ff","ff8654","ef89ce","d4fff2","a5afff","ff5d6d","fff0b9","fffce2"]
 var mantle
 var weave
 func mantle_on(mesh,phase):
@@ -53,6 +62,7 @@ func make(host,rival):
 	eyes.shader=SILK
 	for part in shell.get_children():
 		part.material_override=skin
+		if part.name.begins_with("Robe"):robes.append(part)
 		if part.name.begins_with("Gear"): gear.append(part)
 		if part.name.begins_with("Face"):
 			faces.append(part)
@@ -60,11 +70,12 @@ func make(host,rival):
 		if part.name.begins_with("Hair"): locks.append(part)
 	crown=shell.get_node("Dragon")
 	crown.hide()
-	for clip in ["Breathe","Run","Walk","Lotus","Guard"]:
+	for clip in ["Breathe","Run","Walk","Lotus","Guard","Survey","Focus"]:
 		anim.get_animation(clip).loop_mode=Animation.LOOP_LINEAR
 	var g=Geo.new()
 	for j in 3: g.post(Vector3.UP*(.036+j*.002),.001,.49-.094*j,.49-.094*j,["566772","425969","30495a"][j],32,.65)
-	g.build(self)
+	contact=g.build(self)
+	contact.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	g=Geo.new()
 	g.ring(Vector3.UP*.047,.69,.012,"ffdc88")
 	g.ring(Vector3.UP*.046,.73,.008,"ffda83")
@@ -74,6 +85,22 @@ func make(host,rival):
 		var h=Vector3.UP*.047
 		g.quad(h+v*.62,h+v*.72+b,h+v*.9,h+v*.72-b,"ffe395",false)
 	aura=g.build(self)
+	aura.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	g=Geo.new()
+	g.ring(Vector3.ZERO,.415,.011,"ffffff",40)
+	g.ring(Vector3.ZERO,.511,.008,"ffffff",40)
+	for j in 8:
+		var v=Vector3.RIGHT.rotated(Vector3.UP,j*PI*.25)
+		var side=v.cross(Vector3.UP)
+		g.quad(v*.43,v*.49+side*.027,v*.58,v*.49-side*.027,"ffffff")
+	insignia=g.build(self)
+	insignia.rotation.x=PI*.5
+	insignia.position=Vector3(0,1.54,-.53)
+	insignia.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	seal_material.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	seal_material.cull_mode=BaseMaterial3D.CULL_DISABLED
+	insignia.material_override=seal_material
+	insignia.hide()
 	g=Geo.new()
 	for i in 32:
 		var f=float(i)/32
@@ -109,6 +136,10 @@ func make(host,rival):
 	equip(0)
 	pose(0,0,0,0,0)
 func customize(face,hair,dye,fabric,tone,build):
+	style_index=posmod(fabric,6)
+	fabric=style_index
+	for part in robes:part.visible=part.name=="Robe"+str(style_index)
+	if weave:weave.set_shader_parameter("cloth",Color(FABRIC[fabric]))
 	for i in faces.size(): faces[i].visible=i==face
 	for i in locks.size(): locks[i].visible=i==hair
 	skin.set_shader_parameter("fabric",Color(FABRIC[fabric]))
@@ -128,7 +159,7 @@ func clip(name,speed=1.,fade=.1,restart=false):
 		anim.play(name,fade,speed)
 		current=name
 	else: anim.speed_scale=1.
-func pose(t,run,attack,dash,guard,damage=0.0,finish=0,heavy=false):
+func pose(t,run,attack,dash,guard,damage=0.0,finish=0,heavy=false,combo=0):
 	if in_lotus: stand()
 	var start=attack>prev_attack+.01
 	var hurt=damage>last_hit+.03
@@ -139,17 +170,20 @@ func pose(t,run,attack,dash,guard,damage=0.0,finish=0,heavy=false):
 	if finish!=0: clip("Victory" if finish==1 else "Fall",1.,.11)
 	elif dash>0:clip("Evade",1.34,.045)
 	elif guard>0:clip("Guard",1.,.055)
-	elif attack>.001 or start:clip("Strike"+str(weapon),1.32+weapon*.045 if heavy else 1.52+weapon*.045,.045,start)
+	elif attack>.001 or start:
+		if start or strike_clip=="":
+			strike_clip="Comet" if heavy else "Pierce" if combo==3 else "Crescent" if combo in [2,5] else "Strike"+str(weapon)
+		clip(strike_clip,1.65 if heavy else 1.52+weapon*.045,.045,start)
 	elif hurt:clip("Flinch",1.6,.05,true)
 	elif current=="Flinch" and anim.is_playing():pass
 	elif run>.1:clip("Run" if run>.57 else "Walk",1.,.105)
+	elif resting:clip("Focus" if style_index%2 else "Survey",1.,.2)
 	else:clip("Breathe",1.,.16)
 	trail.visible=attack>.03 and attack<.94
 	trail.rotation.y=attack*2.1-1.05
 	trail.rotation.z=[.22,.035,.08,.78,-.21,-.4][weapon]
 	sparks.emitting=guard>0 or heavy and attack>0 or grade>1 and run==0
 	aura.visible=guard>0 or grade>=3
-	aura.scale=Vector3.ONE*(1.+grade*.055)
 	aura.rotation.y=t*.47
 	aura.scale=Vector3.ONE*(1.+grade*.025+.026*sin(t*2.))
 func lotus(t):
@@ -193,6 +227,18 @@ func motion_library():
 		library.add_animation(label,clip_data)
 	anim.add_animation_library("Field",library)
 func field_pose(t,run,swing,dash,guard,hurt,heavy,air,up,land,charge,dead,freeze,combo):
+	if grade!=realm:
+		realm=grade
+		var hue=Color(SPIRIT[clampi(grade,0,11)])
+		sparks.mesh.material.albedo_color=hue
+		seal_material.albedo_color=hue
+		skin.set_shader_parameter("spirit",hue)
+		skin.set_shader_parameter("power",minf(1.,grade/8.))
+		eyes.set_shader_parameter("spirit",hue)
+		eyes.set_shader_parameter("power",minf(1.,grade/8.))
+	insignia.visible=grade>=5 and not dead and dash<=0.
+	insignia.rotation.y=t*.48
+	insignia.scale=Vector3.ONE*(.63+.054*grade+.023*sin(2.6*t))
 	if mantle:
 		mantle.visible=not dead and dash<=0.
 		weave.set_shader_parameter("speed",clampf(run,0.,1.))
@@ -211,7 +257,7 @@ func field_pose(t,run,swing,dash,guard,hurt,heavy,air,up,land,charge,dead,freeze
 		eyes.set_shader_parameter("hit",0.)
 		prev_attack=0.
 	else:
-		pose(t,run,swing,dash,guard,hurt,-1 if dead else 0,heavy)
+		pose(t,run,swing,dash,guard,hurt,-1 if dead else 0,heavy,combo)
 		if swing>0:
 			trail.rotation.z+=[0.,-.37,.49,-.87,.18,1.03][clampi(int(combo),0,5)]
 			trail.scale=Vector3.ONE*(1.65 if heavy else 1.22)

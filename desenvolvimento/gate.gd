@@ -226,7 +226,7 @@ func panel(h,x,y):
 			actions=["Presentear","gift","Pedir mentoria","mentor","Desafiar","npc"]
 		11:
 			label=["Rosto","Cabelo","Cor","Traje","Pele","Corpo"][pick]
-			hint="Variação %d"%(d.look[pick]+1)
+			hint=["Jade","Carmim","Safira","Marfim","Orquídea","Obsidiana"][int(d.look[3])] if pick==3 else "Variação %d"%(d.look[pick]+1)
 			actions=["Alterar","look"]
 		12:
 			label=g.dao.BODY[int(s.body)]

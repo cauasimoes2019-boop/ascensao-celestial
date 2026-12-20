@@ -214,4 +214,4 @@ func avoid(parent,hero,cam):
 		var v=n.position-hero
 		var u=clampf(v.dot(ray)/maxf(.01,span),0.,1.)
 		var dx=Vector2(v.x-ray.x*u,v.z-ray.z*u)
-		n.visible=not (u>.018 and dx.length()<2.2*n.scale.x and v.y+(9. if id=="Pagoda" else 4.4)*n.scale.x>ray.y*u)
+		n.visible=not (u>.018 and dx.length()<(3.22 if id=="Cherry" else 2.25)*n.scale.x and v.y+(9. if id=="Pagoda" else 4.4)*n.scale.x>ray.y*u)

@@ -6,8 +6,17 @@ const TURF=["72966d","417b5b","74989b","8d807e","948a6a","553655","ae5849","dcac
 const LEAVES=["f49d9a","58a669","379594","e26965","c4954b","a55dba","f5723e","dbae45","46ae95","effaff"]
 const STONE=["42596a","335d58","5a7586","604957","756455","473452","784546","ac6846","3a747c","7f98ae"]
 var grove
+var climate=preload("res://climate.gd").new()
+var sun=DirectionalLight3D.new()
+var mantle_mesh
 func height_at(p):
-	return grove.altitude(p) if grove else 0.
+	if grove:return grove.altitude(p)
+	if z in [0,3,8]:return 0.
+	var q=Vector2(absf(p.x),absf(p.z))
+	var d=minf(minf(q.x,q.y),minf(absf(q.x-17.94),absf(q.y-13.12)))
+	d=minf(d,absf(p.x-9.-1.32*sin(.24*p.z))-wide)
+	var scale_factor=2.45 if z in [2,9] else 1.85 if z==7 else .95
+	return scale_factor*smoothstep(1.6,5.75,d)*(.71+.32*sin(p.x*.57+p.z*.27)+.23*cos(p.z*.62))
 var grass=ShaderMaterial.new()
 var mobs=[]
 var locals=[]
@@ -27,7 +36,18 @@ func make(g,zone):
 	var floor_mesh=MeshInstance3D.new()
 	floor_mesh.mesh=PlaneMesh.new()
 	floor_mesh.mesh.size=Vector2(92,82)
+	floor_mesh.mesh.subdivide_width=151
+	floor_mesh.mesh.subdivide_depth=135
+	floor_mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	sun.shadow_enabled=g.path.data.quality>=1
+	sun.directional_shadow_max_distance=[9.,12.,20.,30.][g.path.data.quality]
+	sun.directional_shadow_mode=DirectionalLight3D.SHADOW_ORTHOGONAL if g.path.data.quality<=1 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.shadow_bias=.045
+	sun.shadow_normal_bias=.55
+	sun.rotation_degrees=Vector3(-52,-37,0)
+	add_child(sun)
 	grass.shader=preload("res://art/continent.gdshader")
+	grass.set_shader_parameter("zone",z)
 	grass.set_shader_parameter("grass",Color(TURF[z]))
 	grass.set_shader_parameter("soil",Color("b49582" if z in [0,3,4] else "d7bf94" if z!=9 else "96a9c2"))
 	grass.set_shader_parameter("city",z in [0,3,4])
@@ -41,6 +61,8 @@ func make(g,zone):
 		var t=i*TAU/68
 		var pos=Vector3(40*cos(t),-2,34*sin(t))
 		var high=rng.randf_range(6,18)*(1.48 if z in [2,9] else .68 if z in [6,8] else 1.)
+		if z==8 and pos.z<0:continue
+		if z==7:high*=.43
 		geo.rock(pos,Vector3(8,high,7),STONE[z])
 		if z in [2,9]:geo.rock(pos+Vector3.UP*high*.78,Vector3(2.94,high*.27,2.62),"e2eff4")
 	for i in 4:
@@ -82,19 +104,23 @@ func make(g,zone):
 				geo.post(b,.62,.087,.08,"773235",6)
 				geo.post(b+Vector3.UP*.62,.12,.11,.06,"ffcf6a",6)
 	var falls=Vector3(8.,0,-25.5)
-	for i in 9:geo.rock(falls+Vector3(i-4,0,-1.8),Vector3(2.,rng.randf_range(6,10),2.),STONE[z])
-	sc.plane(self,falls+Vector3.UP*3,Vector2(2*wide,6),true)
-	for i in 26:geo.rock(falls+Vector3(rng.randf_range(-wide,wide),.04,rng.randf_range(0,.7)),Vector3(.32,.21,.28),"b0ede6")
+	for i in (0 if z in [5,7,8] else 9):geo.rock(falls+Vector3(i-4,0,-1.8),Vector3(2.,rng.randf_range(6,10),2.),STONE[z])
+	if z not in [5,7,8]:sc.plane(self,falls+Vector3.UP*3,Vector2(2*wide,6),true)
+	for i in (0 if z in [5,7,8] else 26):geo.rock(falls+Vector3(rng.randf_range(-wide,wide),.04,rng.randf_range(0,.7)),Vector3(.32,.21,.28),"b0ede6")
 	for d in [-1,1]:
 		for j in 6:
 			lamp(Vector3(d*1.62,0,4.7+j*3.8))
 			lamp(Vector3(d*1.62,0,-4.7-j*3.8))
-		if z in [0,3]:
+		if z==3:
 			for j in 5:sc.part(self,"Pagoda" if j==0 else "Pavilion",Vector3(d*5.9,0,-9.+4.6*j),.85)
 		elif z in [2,4,5,9]:
-			for j in 5:geo.rock(Vector3(5.4*d,0,-10.+j*4.8),Vector3(1.24,rng.randf_range(1,4),1.44),STONE[z])
-	sc.part(self,"Arch",Vector3(0,0,-5.6),.86)
-	if not grove:forest(g.path.data.low)
+			for j in 5:geo.rock(Vector3(5.4*d,height_at(Vector3(5.4*d,0,-10.+j*4.8)),-10.+j*4.8),Vector3(1.24,rng.randf_range(1,4),1.44),STONE[z])
+	if z in [0,1,3]:sc.part(self,"Arch",Vector3(0,0,-5.6),.86)
+	if grove:mantle_mesh=grove.pieces["Mantle"]
+	else:
+		climate.build(self,g)
+		mantle_mesh=climate.pieces["Mantle"]
+		if z in [2,9]:forest(g.path.data.low)
 	geo.build(self).material_override=sc.rocks
 	geo=null
 	for i in (5 if z else 0):
@@ -104,8 +130,9 @@ func make(g,zone):
 	for i in 5:
 		var a=preload("res://warrior.gd").new()
 		a.make(self,false)
-		a.customize(i%2,(z+i)%3,i%4,0,i%4,0)
+		a.customize(i%2,(z+i)%3,i%4,(z+i)%6,i%4,i%3)
 		a.equip(i)
+		a.contact.visible=not sun.shadow_enabled
 		a.scale=Vector3.ONE*.56
 		locals.append(a)
 	var mark=Geo.new()
@@ -152,11 +179,12 @@ func forest(low):
 		var m=tree.build(self)
 		models.append(m.mesh)
 		m.queue_free()
-	for j in (260 if low else 540):
+	for j in (124 if low else 262):
 		var p=Vector3(rng.randf_range(-34,34),0,rng.randf_range(-27,27))
-		if absf(p.x)<2.35 or absf(p.z)<2.35 or p.length()<5.4 or absf(p.x-9.-1.32*sin(p.z*.24))<wide+.6:continue
+		if p.length()<8. or absf(p.x)<2.35 or absf(p.z)<2.35 or p.length()<5.4 or absf(p.x-9.-1.32*sin(p.z*.24))<wide+.6:continue
 		if absf(absf(p.x)-18)<4.8 or (absf(absf(p.z)-13.12)<1.5 and absf(p.x)<20):continue
 		if z in [0,3] and absf(p.x)<8 and absf(p.z)<12:continue
+		p.y=height_at(p)-.035
 		if j%3==0 or z==7 or (z==6 and j%2):
 			geo.rock(p,Vector3(.57,.54,.61)*rng.randf_range(.3,1.8),STONE[z])
 		else:
@@ -178,26 +206,37 @@ func tick(o):
 	grass.set_shader_parameter("dusk",sc.dusk)
 	if not o.avatars.has(o.local_id):return
 	var a=o.avatars[o.local_id]
-	if grove:grove.tick(o,a)
+	sun.rotation_degrees=Vector3(-54.+sc.dusk*21.,-37.+sc.dusk*65.,0.)
+	if grove:
+		sc.env.fog_depth_end=55.
+		sc.env.fog_light_color=Color("ffd3bb").lerp(Color("374c75"),sc.dusk)
+		grove.tick(o,a)
+	else:climate.tick(self,o,a)
 	sc.avoid(self,a.position,g.camera.position)
 	sc.wind.position=a.position+Vector3(-2,4,-1)
+	a.contact.visible=not sun.shadow_enabled
 	sc.follow_shadow(sc.hero_shadow,a)
+	if sun.shadow_enabled:sc.hero_shadow.hide()
 	sc.hero_shadow.position.y+=height_at(a.position)
 	if is_instance_valid(o.enemy):
 		sc.follow_shadow(sc.foe_shadow,o.enemy)
+		if sun.shadow_enabled:sc.foe_shadow.hide()
 		sc.foe_shadow.position.y+=height_at(o.enemy.position)
 	for i in locals.size():
 		var npc=locals[i]
 		var v=t*.22+1.8*i
 		var center=R.world(A.C+A.SITES[i-1]) if i else Vector3.ZERO
 		npc.position=center+Vector3(.89,0,6.8*sin(v))
-		if i==0 and grove:npc.position=Vector3(-4.6+.43*cos(v),0,4.9+1.45*sin(v))
+		if i==0:npc.position=Vector3(-.94,0,-7.6+2.25*sin(v))
 		npc.position.y=height_at(npc.position)
 		npc.visible=npc.position.distance_squared_to(a.position)<196.
 		if npc.visible:
 			npc.rotation.y=PI if cos(v)<0 else 0.
-			if i==0 and grove:npc.rotation.y=atan2(-.43*sin(v),1.45*cos(v))
-			npc.field_pose(t,absf(cos(v))*.72,0.,0.,0.,0.,false,false,false,0.,false,false,0.,0)
+			
+			npc.resting=absf(cos(v))<.21
+			npc.skin.set_shader_parameter("dusk",sc.dusk)
+			npc.eyes.set_shader_parameter("dusk",sc.dusk)
+			npc.field_pose(t,0. if npc.resting else absf(cos(v))*.72,0.,0.,0.,0.,false,false,false,0.,false,false,0.,0)
 	if o.field.size()<2:return
 	beacon.position=R.world(A.C+A.SITES[A.event(z,int(o.field[0]/A.CYCLE))])
 	beacon.rotation.y=t
@@ -212,3 +251,8 @@ func tick(o):
 		if mob.visible:
 			mob.scale=Vector3.ONE*(1.78 if info[3] else 1.38)
 			mob.animate(t)
+
+func _exit_tree():
+	if is_instance_valid(sc) and sc.env:
+		sc.env.fog_depth_end=55.
+		sc.env.fog_light_color=Color("ffd3bb").lerp(Color("374c75"),sc.dusk)
