@@ -1,7 +1,7 @@
 name: Validar Jade Nova em produção
 on:
   push:
-    branches: ['dev/0.11.0']
+    branches: ['dev/0.12.0']
     paths: ['.github/workflows/verificar-jade-nova.yml']
   workflow_dispatch:
 permissions: {}
@@ -11,7 +11,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - run: python -m pip install websockets==16.0
-      - name: Verificar compatibilidade 0.7, recuperação e movimento 0.11 e reinício de sessão
+      - name: Verificar compatibilidade 0.7, recuperação e movimento 0.12 e reinício de sessão
         run: |
           python - <<'PY'
           import asyncio, json, secrets, hashlib, websockets
@@ -26,7 +26,7 @@ jobs:
                       if m['t']==t: return m
           async def login(token,v,recover=False):
               w=await websockets.connect(URL,open_timeout=60)
-              await send(w,t='auth',ticket=token,build=1100,v=v,recover=recover)
+              await send(w,t='auth',ticket=token,build=1200,v=v,recover=recover)
               h=(await recv(w,'hero'))['data']
               await recv(w,'hi')
               return w,h
@@ -48,7 +48,7 @@ jobs:
                   assert new['asc']['bag']==[] and new['asc']['depth']==[0,0,0]
                   await send(w,t='nine',op='view')
                   assert isinstance((await recv(w,'relics'))['rows'],list)
-                  assert 'trail' in new
+                  assert 'trail' in new and new['atlas']['flags']==0
                   await send(w,t='social',op='enter')
                   if iteration==0:
                       await send(w,t='social',op='route',zone=1)
@@ -63,9 +63,11 @@ jobs:
                               me=next(p for p in snapshot['list'] if p[0]==snapshot['id'])
                               if len(me)>22 and me[22]==119 and me[2]>5.5:
                                   assert me[10]==1 and len(snapshot['encounter'])==20
+                                  assert len(snapshot['field'])==7 and snapshot['field'][1]==0
+                                  assert len({tuple(m[:2]) for m in snapshot['field'][2:]})==5
                                   break
                       await send(w,t='social',op='move',x=0,y=0,seq=120)
-                      print('MOTION ACK AND COMBAT FRAME PASS')
+                      print('CONTINENT 1200, FIVE ENCOUNTERS AND MOTION ACK PASS')
                   await w.close()
                   await asyncio.sleep(2)
               print('PRODUCTION WSS: LEGACY AND NOVA RECOVERY PASS')
