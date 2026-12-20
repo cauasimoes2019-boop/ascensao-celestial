@@ -1,4 +1,5 @@
 extends SceneTree
+const Spirit=preload("res://spirit.gd")
 const X=preload("res://expedition.gd")
 const Atlas=preload("res://continent.gd")
 const Rhythm=preload("res://rhythm.gd")
@@ -100,7 +101,11 @@ func handle(c,m):
 		if sessions.has(key) or (not profiles.has_section(key) and profiles.get_sections().size()>=1500):
 			c.ws.close(1008)
 			return
-		c.explore=m.get("build")==1302. and m.v==800.
+		c.deep=m.get("build")==1303. and m.v==800.
+		c.explore=c.deep or (m.get("build")==1302. and m.v==800.)
+		if not c.deep and profiles.get_value(key,"hero",{}).get("level",0)>=90:
+			send(c,{"t":"error","msg":"Atualize o jogo para acessar os reinos celestiais."})
+			return
 		c.site=-1
 		c.stage=0
 		c.continent=c.explore or (m.get("build")==1200. and m.v==800.)
@@ -186,6 +191,7 @@ func handle(c,m):
 			challenge(c,op,int(ix))
 			return
 		var p=c.hero.duplicate(true)
+		if not c.deep and (op in Spirit.ACTIONS or (op=="advance" and p.level>=89)):return
 		if op=="gather" and c.get("site",-1)>=0:return
 		if op=="gather" and c.inside and c.zone:
 			var patch=frontier.area(frontier.sector(c))
@@ -396,6 +402,7 @@ func login(c):
 			X.init(p)
 			for zone in 10:p.journeys.known[zone]|=(p.atlas.flags>>(4*zone))&15
 		preload("res://pilgrim.gd").new().run(p)
+		if c.deep:Spirit.init(p)
 	if not p.has("sales"):p.sales=[]
 	if not p.has("offer"):p.offer=""
 	if not p.has("mining"):p.mining=0
@@ -529,7 +536,9 @@ func social(c,m):
 		var note=Atlas.visit(c,saved,int(Time.get_unix_time_from_system()))
 		if c.explore and note!="":
 			var idx=X.near(c.zone,Vector2(c.x,c.y))
-			if idx>=0:saved.journeys.known[c.zone]|=1<<idx
+			if idx>=0:
+				if not X.known(saved,c.zone,idx):Spirit.discover(saved,c.zone,idx)
+				saved.journeys.known[c.zone]|=1<<idx
 		if note!="" and (saved==c.hero or persist(c,saved)):send(c,{"t":"notice","msg":note})
 		return
 	if op in ["route","guide","bless","spring","shrine"]:
@@ -590,6 +599,10 @@ func social(c,m):
 				spoils.ore+=1
 				spoils.dao[spoils.life.journey.focus]+=2
 				spoils.wins+=1
+				if spoils.has("spirit"):
+					spoils.spirit.essence+=1
+					spoils.spirit.wisdom+=1
+					spoils.qi=mini(spoils.cap,spoils.qi+4+c.zone)
 				if player.get("site",-1)>=0:spoils.journeys.won[c.zone]|=1<<player.site
 				elif spoils.has("trail"):Trail.hunt(spoils,c.zone)
 				if orders.member.has(player.key):spoils.dao[spoils.life.journey.focus]+=orders.houses[orders.member[player.key]].build[7]
@@ -1124,6 +1137,7 @@ func explore_action(c,op,m):
 			if category=="Veio de Qi":
 				p.qi=mini(p.cap,p.qi+25)
 				notice+=" • Qi absorvido"
+		if fresh:Spirit.discover(p,z,i)
 		p.journeys.known[z]|=1<<i
 		if p!=c.hero and not persist(c,p):return
 		if category not in ["Segredo","Formação","Veio de Qi","Cume"]:land_at(c,i,X.gate_pos(z,i))
@@ -1141,6 +1155,9 @@ func explore_action(c,op,m):
 	if X.battle(z,i) and not (p.journeys.won[z]&(1<<i)):
 		send(c,{"t":"notice","msg":"Derrote o guardião para abrir o cofre"})
 		return
+	if p.has("spirit"):
+		p.spirit.essence+=5 if X.battle(z,i) else 2
+		p.spirit.wisdom+=3
 	p.journeys.cleared[z]|=1<<i
 	var reward=75 if X.battle(z,i) else 20
 	X.pay(p,reward)

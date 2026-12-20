@@ -26,7 +26,7 @@ var journey=preload("res://jornada.gd").new()
 var jade=preload("res://jade.gd").new()
 var gate=preload("res://gate.gd").new()
 func _ready():
-	print("Jade 0.13.0-B - cena de cultivo ativa")
+	print("Jade 0.13.0-C - cena de cultivo ativa")
 	var setpiece=Valley.new()
 	add_child(terrace)
 	setpiece.courtyard(terrace)
@@ -256,6 +256,14 @@ func _process(dt):
 	path.tick(dt)
 	scape.tick(dt)
 	hero.grade=level
+	gate.sanctum.tick(self,dt)
+	if scene=="life" and online.hero.has("spirit") and gate.page==0 and not gate.open:
+		hero.grade=int(online.hero.level)/9
+		hero.rotation.y=-.25
+		hero.position=Vector3(1.23*maxf(1.,get_viewport().get_visible_rect().size.aspect()/1.778),.22+.033*sin(time*2.),0)
+		hero.lotus(time)
+		return
+	elif hero.in_lotus and scene=="life":hero.stand()
 	shrine.tick(self)
 	if scene=="plaza":
 		online.world(dt)

@@ -1,6 +1,6 @@
 extends RefCounted
-const REALMS=["Corpo Temperado","Fluxo de Qi","Núcleo de Jade","Alma Celeste","Mestre do Céu","Domínio Astral","Transcendência","Ascensão","Sábio Celeste","Imortalidade"]
-const INSIGHTS=["A respiração encontra o pulso do corpo.","O Qi corre pelas mãos e pelos pés.","A energia se condensa no centro do peito.","A alma percebe o que os olhos não veem.","As montanhas respondem à sua presença.","Os pés deixam o chão. O vento guia o passo.","O trovão já não interrompe sua meditação.","As nuvens cedem sob sua espada.","O vazio responde ao som do seu coração.","A última barreira se desfaz no silêncio."]
+const REALMS=["Mortal","Fluxo de Qi","Núcleo de Jade","Alma Celeste","Mestre do Céu","Domínio Astral","Transcendência","Ascensão","Sábio Celeste","Imortalidade","Imortal Verdadeiro","Imortal Celestial"]
+const INSIGHTS=["A respiração encontra o pulso do corpo.","O Qi corre pelas mãos e pelos pés.","A energia se condensa no centro do peito.","A alma percebe o que os olhos não veem.","As montanhas respondem à sua presença.","Os pés deixam o chão. O vento guia o passo.","O trovão já não interrompe sua meditação.","As nuvens cedem sob sua espada.","O vazio responde ao som do seu coração.","A barreira se desfaz no silêncio.","Os anos passam como gotas na água.","Céu e terra respiram juntos."]
 const STORIES=["A boticária perdeu as mudas na tempestade.","O lótus revela seu perfume no fogo.","O velho mestre desenha três canais na areia.","Uma pequena guardiã segue seus passos.","A raposa se aninha junto ao portão fechado.","O pavilhão prepara remédios para o vale.","O portal de jade desperta com o fluxo de Qi.","As ilhas guardam uma dança sem adversários.","A aurora abre o caminho da alma."]
 const STAGES=["I","II","III","IV","V","VI","VII","VIII","IX"]
 const SECTS=["Sem seita","Palácio da Espada Celestial","Vale dos Mil Elixires","Templo do Corpo Imortal"]
@@ -37,8 +37,9 @@ func load_from(cfg):
 			if raw.has(k) and typeof(raw[k])==typeof(data[k]): data[k]=raw[k]
 func cap():
 	return 100+g.level*52+data.stage*12
+var celestial=false
 func peak():
-	return g.level==9 and data.stage==8
+	return g.level>=(11 if celestial else 9) and data.stage==8
 func rank_index():
 	return data.jade.get("rank",0)
 func rank():

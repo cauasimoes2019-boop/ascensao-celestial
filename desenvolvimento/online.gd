@@ -160,7 +160,7 @@ func _process(dt):
 		return
 	if ws.get_ready_state()!=WebSocketPeer.STATE_OPEN: return
 	if not logged:
-		send({"t":"auth","v":VERSION,"build":1302,"ticket":ticket,"recover":recovery})
+		send({"t":"auth","v":VERSION,"build":1303,"ticket":ticket,"recover":recovery})
 		logged=true
 	while ws.get_available_packet_count()>0:
 		clock=0
@@ -224,6 +224,8 @@ func _process(dt):
 			"order":g.gate.order=m.data
 			"notice":g.path.say(m.msg)
 			"hero":
+				if hero.has("spirit") and m.data.has("spirit") and m.data.level>hero.level:
+					g.gate.sanctum.ignite(g,m.data)
 				hero=m.data
 				if hero.has("alias"):name_tag=hero.alias
 				if hero.has("life"):

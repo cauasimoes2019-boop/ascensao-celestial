@@ -139,6 +139,7 @@ func tick(clients,now):
 					if c.get("explore",false):pushed=X.slide(c.zone,c.site,point,end)
 					c.x=pushed.x
 					c.y=pushed.y
+			if amount>0:amount=maxi(1,amount-preload("res://spirit.gd").defense(c.hero))
 			c.health=maxi(0,c.get("health",100)-amount)
 			if not c.health:
 				c.revive=now+8

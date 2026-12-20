@@ -1,5 +1,6 @@
 extends RefCounted
 # Transação de uma única conta. Somente o servidor cria ou altera a ficha.
+const Spirit=preload("res://spirit.gd")
 const RETREAT_NAMES=["Comum","Meditação profunda","Isolamento perfeito","Formação espiritual","Retiro sagrado"]
 const RETREAT_MULT=[1.,1.5,2.,2.5,4.]
 const RETREAT_REQ=[0,9,18,36,54]
@@ -22,6 +23,7 @@ func change(next):scene=next
 func run(p,op="",i=0,now=int(Time.get_unix_time_from_system())):
 	audio=self
 	path.bind(self)
+	path.celestial=p.has("spirit")
 	if not p.has("life"):
 		p.life=path.data
 		p.life.soul=dao.birth()
@@ -82,16 +84,30 @@ func run(p,op="",i=0,now=int(Time.get_unix_time_from_system())):
 			p.retreat_mode=i
 			path.say(RETREAT_NAMES[i]+" iniciado")
 		else:path.say("Qi cheio • faça a travessia")
+	elif p.has("spirit") and op in Spirit.ACTIONS:
+		p.qi=qi
+		path.say(Spirit.action(p,op,i,now))
+		qi=p.qi
 	elif op=="advance":
-		if path.peak():path.say("Imortalidade plena")
+		p.qi=qi
+		var missing=Spirit.missing(p) if p.has("spirit") else ""
+		if missing!="":path.say(missing)
+		elif path.peak():path.say("Imortalidade plena")
 		elif qi<path.cap():path.say("Encha o dantian")
 		elif d.stage==8 and not dao.ready():path.say("Treine os atributos e canais")
-		elif dao.remaining()>0:path.say("Recupere-se da tribulação")
+		elif dao.s.hurt>now:path.say("Recupere-se da tribulação")
 		elif d.stage==8 and p.ritual<trial_count(p):
 			if i!=p.get("mark",0):
 				p.ritual=0
-				dao.s.hurt=now+45
-				path.say("Tribulação falhou • descanse 45 s")
+				if p.has("spirit"):
+					p.spirit.strain=mini(100,p.spirit.strain+25)
+					p.spirit.scars+=1
+					p.spirit.shadow=randi_range(0,2)
+					dao.s.hurt=now+5
+					path.say("O selo cedeu • supere a sombra. Seu Qi foi preservado.")
+				else:
+					dao.s.hurt=now+45
+					path.say("Tribulação falhou • descanse 45 s")
 			else:
 				p.ritual+=1
 				var last=p.get("mark",0)
@@ -111,7 +127,9 @@ func run(p,op="",i=0,now=int(Time.get_unix_time_from_system())):
 		else:dao.finish()
 	elif op=="meditate" and now>=p.cool:
 		p.cool=now+3
-		path.add_qi(ceili(4.5*path.speed()*(1.+extra[2]*.01)))
+		var focus=Spirit.meditate(p,now) if p.has("spirit") else 0
+		path.add_qi(ceili(4.5*path.speed()*(1.+extra[2]*.01))+focus)
+		if p.has("spirit"):path.say("Meditação ×%d • +%d Qi"%[p.spirit.streak,qi-p.qi])
 		dao.experience(2 if p.talent==5 else 1)
 	elif op=="gather" and now>=p.cool:
 		p.cool=now+8
@@ -177,7 +195,10 @@ func run(p,op="",i=0,now=int(Time.get_unix_time_from_system())):
 		if jade.s.pet>=0 and jade.s.pets[jade.s.pet][1]>=10:p.mount=not p.mount
 		else:path.say("Requer vínculo 10 com a fera ativa")
 	elif op=="look" and i<6:d.look[i]=(d.look[i]+1)%[2,3,6,6,4,3][i]
-	elif op!="" and now<p.cool:path.say("Aguarde %d s"%(p.cool-now))
+	elif op not in ["","sync"] and now<p.cool:path.say("Aguarde %d s"%(p.cool-now))
+	if p.has("spirit") and level*9+d.stage>p.level:
+		Spirit.crossing(p,p.level)
+		path.say("Ascensão • "+path.REALMS[level]+" • estágio "+str(d.stage+1))
 	p.level=level*9+d.stage
 	p.qi=qi
 	p.cap=path.cap()

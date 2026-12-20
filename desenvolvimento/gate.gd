@@ -4,6 +4,7 @@ const TABS=["Cultivo","Treino","Oficina","Jornada","Técnicas","Alquimia","Feras
 const Retreat=preload("res://pilgrim.gd")
 const COUNT=[5,4,1,6,12,3,12,10,13,1,6,6,1,60,1,12,8,9,12,7]
 const Asc=preload("res://ascension.gd")
+var sanctum=preload("res://sanctum.gd").new()
 var cursor=0
 var rune=0
 var ads=[]
@@ -52,7 +53,7 @@ func poll():
 		probe=null
 func title(h,x,y):
 	h.txt("Ascensão Celestial",x,y+160,52,h.CREAM,false,h.TITLE)
-	h.txt("E R A   D A   A S C E N S Ã O    •    0.13.0-B",x+3,y+206,17,h.GOLD)
+	h.txt("E R A   D A   A S C E N S Ã O    •    0.13.0-C",x+3,y+206,17,h.GOLD)
 	h.button(Rect2(x,y+258,502,84),"Jogar online","gate/plaza",true,30)
 	h.pair(x,y+357,"Cultivo","gate/life","Conta","gate/account")
 	h.pair(x,y+435,"Configurações","go/settings","Atualizações","updates",false)
@@ -62,6 +63,10 @@ func title(h,x,y):
 	if Updates.state in ["available","restart","native"]:h.txt("Atualização disponível",x+251,y+693,20,h.GOLD,true)
 func act(g,op):
 	var o=g.online
+	if op.begins_with("cult_"):
+		sanctum.act(g,op.trim_prefix("cult_"))
+		return
+	if op.begins_with("tab") or op in ["prev","next"]:sanctum.tab=0
 	if op=="next_ads":
 		offset=(offset+1)%47 if ads.size()>=32 else 0
 		op="nine_view"
@@ -158,6 +163,9 @@ func panel(h,x,y):
 				var k=groups[row][col]
 				h.button(Rect2(x+150+col*221,y+196+row*89,210,75),TABS[k],"gate/tab"+str(k),page==k,19)
 		h.button(Rect2(x+792,y+106,245,64),"Voltar","gate/index",false,21)
+		return
+	if page==0 and a.has("spirit"):
+		sanctum.draw(h,x,y,a)
 		return
 	var d=a.life
 	var s=d.soul

@@ -1,6 +1,6 @@
 extends RefCounted
 const PATHS=["Espada","Corpo","Espírito"]
-const TRIAL=["Orvalho","Rajada","Brasas","Rocha","Bosque","Metal","Gelo","Raio","Vazio","Eterno"]
+const TRIAL=["Orvalho","Rajada","Brasas","Rocha","Bosque","Metal","Gelo","Raio","Vazio","Eterno","Tempo","Firmamento"]
 const GRADES=["Comum","Raro","Épico","Lendário","Divino"]
 const STONES=["Pérola","Âmbar","Basalto","Quartzo","Rubi","Coral","Ônix","Opala","Jade"]
 const EVENTS=["Calmaria","Chuva de pedras","Veio aberto","Lua de sangue"]
@@ -16,7 +16,7 @@ static func stats(p):
 	if not p.has("asc"):return [0,0,0]
 	var a=p.asc
 	var it=item(p,a.worn)
-	var out=[0,0,0]
+	var out=preload("res://spirit.gd").bonuses(p)
 	if not it.is_empty():
 		out[0]=it.atk
 		out[1]=it.hp
