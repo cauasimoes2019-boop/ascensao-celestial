@@ -1,7 +1,7 @@
 name: Validar Jade Nova em produção
 on:
   push:
-    branches: ['dev/0.8.0']
+    branches: ['dev/0.9.0']
     paths: ['.github/workflows/verificar-jade-nova.yml']
   workflow_dispatch:
 permissions: {}
@@ -11,7 +11,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - run: python -m pip install websockets==16.0
-      - name: Verificar compatibilidade 0.7, recuperação 0.8 e reinício de sessão
+      - name: Verificar compatibilidade 0.7, recuperação 0.9 e reinício de sessão
         run: |
           python - <<'PY'
           import asyncio, json, secrets, hashlib, websockets
@@ -44,7 +44,10 @@ jobs:
               for _ in range(2):
                   w,new=await login(backup,800,True)
                   assert all(new[k]==v for k,v in old.items()), 'Dados anteriores divergentes'
-                  assert 'life' in new and 'talent' in new
+                  assert 'life' in new and 'talent' in new and 'asc' in new
+                  assert new['asc']['bag']==[] and new['asc']['depth']==[0,0,0]
+                  await send(w,t='nine',op='view')
+                  assert isinstance((await recv(w,'relics'))['rows'],list)
                   await w.close()
                   await asyncio.sleep(2)
               print('PRODUCTION WSS: LEGACY AND NOVA RECOVERY PASS')
