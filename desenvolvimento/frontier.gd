@@ -1,23 +1,43 @@
 extends RefCounted
+const Atlas=preload("res://continent.gd")
 const R=preload("res://rhythm.gd")
 var areas={}
+func sector(c):
+	if not c.get("continent",false) or not c.zone:return c.zone
+	var best=INF
+	var key=c.zone
+	for i in 5:
+		var idx=c.zone+10*i
+		var d=Vector2(c.x,c.y).distance_squared_to(area(idx).pos)
+		if d<best:
+			best=d
+			key=idx
+	return key
+func field(c):
+	if not c.get("continent",false):return []
+	var out=[int(Time.get_unix_time_from_system()),sector(c)/10]
+	if c.zone:
+		for i in 5:
+			var a=area(c.zone+10*i)
+			out.append([a.pos.x,a.pos.y,a.hp,a.elite])
+	return out
 func area(zone):
 	if not areas.has(zone):
-		var hp=110+zone*35
-		areas[zone]={"pos":R.CENTER,"stun":0.,"guard":0.,"clock":0.,"pattern":0,"moving":false,"elite":false,"event":0,"round":0,"hp":hp,"max":hp,"hit":{},"counter":0.,"respawn":0.,"harvest":0.}
+		var hp=110+(zone%10)*35
+		areas[zone]={"pos":Atlas.camp(zone/10),"stun":0.,"guard":0.,"clock":0.,"pattern":0,"moving":false,"elite":false,"event":0,"round":0,"hp":hp,"max":hp,"hit":{},"counter":0.,"respawn":0.,"harvest":0.}
 	return areas[zone]
 func snap(c,now):
 	if not c.zone:return []
-	var a=area(c.zone)
+	var a=area(sector(c))
 	var frame=[a.hp,a.max,c.get("health",100),maxf(0.,a.counter-now),maxf(0.,a.respawn-now),maxf(0.,a.harvest-now),maxf(0.,c.get("revive",0.)-now),a.event,a.elite]
 	if c.get("fluid",false):
 		frame.append_array([a.pos.x,a.pos.y,a.pattern,maxf(0.,a.guard-now),maxf(0.,c.get("guard_until",0.)-now),maxf(0.,c.get("riposte",0.)-now),c.get("impact",[]),maxf(0.,c.get("block_cd",0.)-now),maxf(0.,c.get("strike",0.)-now),maxf(0.,c.get("healing",0.)-now),maxf(0.,a.stun-now)])
 	return frame
 func near(c):
-	return Vector2(c.x,c.y).distance_to(area(c.zone).pos if c.get("fluid",false) else R.CENTER)
+	return Vector2(c.x,c.y).distance_to(area(sector(c)).pos if c.get("fluid",false) else R.CENTER)
 func act(c,op,clients,now):
 	if not c.zone or c.hero.rest or c.get("revive",0.)>now:return []
-	var a=area(c.zone)
+	var a=area(sector(c))
 	if op=="heal":
 		if c.get("healing",0.)>now:return []
 		c.healing=now+8
@@ -51,19 +71,19 @@ func act(c,op,clients,now):
 	if a.hp>0:return []
 	var awarded=[]
 	for peer in clients.values():
-		if peer.inside and not peer.play and peer.zone==c.zone and a.hit.has(peer.key) and a.hit[peer.key]+15>=now and peer.get("health",100)>0:awarded.append(peer)
+		if peer.inside and not peer.play and sector(peer)==sector(c) and a.hit.has(peer.key) and a.hit[peer.key]+15>=now and peer.get("health",100)>0:awarded.append(peer)
 	a.hit.clear()
 	a.counter=0.
 	a.respawn=now+(16 if c.get("fluid",false) else 45)
 	return awarded
 func tick(clients,now):
-	for z in areas:
+	for z in areas.keys():
 		var a=areas[z]
 		if a.hp<=0 and now>=a.respawn:
 			a.round+=1
 			a.elite=a.round%3==2
 			a.event=randi_range(0,3)
-			a.max=(110+z*35)*(2 if a.elite else 1)
+			a.max=(110+(z%10)*35)*(2 if a.elite else 1)
 			a.hp=a.max
 			a.respawn=0.
 		var dt=clampf(now-a.clock,0.,.12)
@@ -73,7 +93,7 @@ func tick(clients,now):
 		var closest=100.
 		var legacy=false
 		for b in clients.values():
-			if not b.inside or b.play or b.zone!=z or b.get("health",100)<=0:continue
+			if not b.inside or b.play or sector(b)!=z or b.get("health",100)<=0:continue
 			if not b.get("fluid",false):legacy=true
 			if a.hit.get(b.key,-100.)+15<now or b.hero.rest:continue
 			var dist=near(b)
@@ -81,18 +101,21 @@ func tick(clients,now):
 				closest=dist
 				target=b
 		if legacy:a.pos=R.CENTER
-		elif target==null:a.pos=a.pos.move_toward(R.CENTER,dt*2.)
+		elif target==null:
+			var patrol=Atlas.camp(z/10)
+			if z>=10:patrol+=Vector2.from_angle(now*.55+z)*1.65
+			a.pos=a.pos.move_toward(patrol,dt*2.)
 		elif a.stun<=now and a.counter-now>.58 and closest>1.18:
 			a.pos=a.pos.move_toward(Vector2(target.x,target.y),minf(closest-1.18,dt*(2.7 if a.pattern==1 else 1.6)))
 		if not a.counter or now<a.counter:continue
 		var any=false
 		for c in clients.values():
-			if not c.inside or c.play or c.zone!=z or not a.hit.has(c.key) or a.hit[c.key]+15<now:continue
+			if not c.inside or c.play or sector(c)!=z or not a.hit.has(c.key) or a.hit[c.key]+15<now:continue
 			any=true
 			var modern=c.get("fluid",false)
 			var radius=[2.4,2.9,3.35][a.pattern] if modern else 3.2
 			if near(c)>radius or c.get("dash",0.)>0 or c.get("alt",0.)>.6 or c.get("health",100)==0:continue
-			var amount=18+z*2+6*int(a.elite)+4*int(a.event==3)
+			var amount=18+(z%10)*2+6*int(a.elite)+4*int(a.event==3)
 			if modern:
 				amount+=a.pattern*2
 				if c.get("guard_until",0.)>=now:
@@ -103,7 +126,8 @@ func tick(clients,now):
 					else:amount=maxi(1,amount/5)
 				elif a.pattern==1:
 					var point=Vector2(c.x,c.y)
-					var pushed=R.clamp_point(point+a.pos.direction_to(point)*.68)
+					var end=point+a.pos.direction_to(point)*.68
+					var pushed=Atlas.bounds(end) if c.get("continent",false) else R.clamp_point(end)
 					c.x=pushed.x
 					c.y=pushed.y
 			c.health=maxi(0,c.get("health",100)-amount)

@@ -3,6 +3,8 @@ const VERSION=800
 const REGIONS=["Praça das Lanternas","Floresta Espiritual","Montanhas Celestiais","Cidade Imperial","Ruínas Ancestrais","Abismo Demoníaco","Planícies Carmesins","Deserto das Almas","Oceano Espiritual","Pico dos Imortais"]
 var flying=false
 var encounter=[]
+var field=[]
+var province
 var enemy
 var api=""
 var linked=false
@@ -154,7 +156,7 @@ func _process(dt):
 		return
 	if ws.get_ready_state()!=WebSocketPeer.STATE_OPEN: return
 	if not logged:
-		send({"t":"auth","v":VERSION,"build":1100,"ticket":ticket,"recover":recovery})
+		send({"t":"auth","v":VERSION,"build":1200,"ticket":ticket,"recover":recovery})
 		logged=true
 	while ws.get_available_packet_count()>0:
 		clock=0
@@ -175,6 +177,7 @@ func _process(dt):
 			"plaza":
 				var next=m.get("encounter",[])
 				encounter=next
+				field=m.get("field",[])
 				people=m.list
 				price=int(m.get("bid",0))
 				left=int(m.get("left",0))
@@ -184,17 +187,15 @@ func _process(dt):
 						compass.pos=Vector2(a[2],a[3])
 						wild=a[11]
 						flying=a.size()>16 and a[16]
-					if a[0]==local_id and a.size()>10 and zone!=int(a[10]):
+					if a[0]==local_id and a.size()>10 and (zone!=int(a[10]) or not is_instance_valid(province)):
 						zone=int(a[10])
 						if g.scene=="plaza":
 							clear_world()
-							g.terrace.visible=zone==0
-							g.land.visible=zone!=0
-							if zone:
-								g.land.enter(g,0 if zone==1 else zone)
-								g.land.pet.hide()
-								g.land.guide.hide()
-								compass.landmarks(g)
+							g.terrace.hide()
+							g.land.hide()
+							province=preload("res://province.gd").new()
+							province.make(g,zone)
+							if zone:compass.landmarks(g)
 					if a[0]==local_id:drive.receive(self,a,next)
 			"chat":
 				if muted:continue
@@ -352,7 +353,7 @@ func plaza(h,field):
 	var desc="Toque em outro cultivador"
 	for a in people:
 		if a.size()>10 and a[10]!=zone:continue
-		var rect=Rect2(x+18+a[2]*46,y+88+a[3]*44,44,42)
+		var rect=Rect2(x+18+(a[2]+36.5)*6,y+88+(a[3]+28.5)*4.8,44,42)
 		if not overview:
 			if not avatars.has(int(a[0])):continue
 			rect.position=g.camera.unproject_position(avatars[int(a[0])].position+Vector3.UP*1.28)-Vector2(21,21)
@@ -417,6 +418,9 @@ func roam_panel(h):
 var shop=false
 var offer_id=""
 func clear_world():
+	if is_instance_valid(province):province.queue_free()
+	province=null
+	compass.route=-1
 	drive.reset()
 	compass.swing=0.
 	compass.flash=0.
@@ -447,6 +451,7 @@ func world(dt):
 		enemy.scale=Vector3.ONE*(1.78 if encounter.size()>=9 and encounter[8] else 1.38)
 		enemy.animate(g.time)
 		var threat=R.world(drive.aim)
+		if enemy.position.distance_squared_to(threat)>25:enemy.position=threat
 		var direction=(R.world(drive.point)-threat).normalized()
 		var recoil=sin(PI*drive.effect/.23)*(.32 if drive.kind in ["counter","finish","break"] else .14)
 		var lunge=sin(PI*drive.enemy_strike/.32)*.54
@@ -524,3 +529,4 @@ func world(dt):
 		if not seen.has(id):
 			avatars[id].queue_free()
 			avatars.erase(id)
+	if is_instance_valid(province):province.tick(self)

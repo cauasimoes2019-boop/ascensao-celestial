@@ -1,4 +1,5 @@
 extends RefCounted
+const Atlas=preload("res://continent.gd")
 const R=preload("res://rhythm.gd")
 var point=Vector2.ZERO
 var target=Vector2.ZERO
@@ -119,7 +120,7 @@ func step(dt,v,speed,air):
 	if v.length()<.07:run=Vector2.ZERO
 	velocity=Vector2.ZERO if run==Vector2.ZERO else velocity.move_toward(run,dt*38.)
 	var slice=minf(dt,dash)
-	point=R.clamp_point(point+dodge*9.*slice+velocity*(dt-slice))
+	point=Atlas.bounds(point+dodge*9.*slice+velocity*(dt-slice))
 	dash-=slice
 	if slice>0:
 		history.push_front([slice,dodge*9.])
@@ -133,10 +134,10 @@ func step(dt,v,speed,air):
 			estimate+=entry[1]*minf(entry[0],remaining)
 			remaining-=entry[0]
 			if remaining<=0:break
-		estimate=R.clamp_point(estimate)
+		estimate=Atlas.bounds(estimate)
 		var error=estimate-point
 		if error.length()>.035 or run==Vector2.ZERO:
-			point=R.clamp_point(point+(error*(1.-exp(-dt*(12. if error.length()>.65 else 5.)))).limit_length(dt*2.2))
+			point=Atlas.bounds(point+(error*(1.-exp(-dt*(12. if error.length()>.65 else 5.)))).limit_length(dt*2.2))
 func camera(o,a,dt):
 	var g=o.g
 	if not framed:
@@ -147,7 +148,7 @@ func camera(o,a,dt):
 	pivot.y*=.42
 	camera_anchor=camera_anchor.lerp(pivot,1.-exp(-dt*17.))
 	orbit=lerp_angle(orbit,o.turn,1.-exp(-dt*21.))
-	var boom=Vector3(0,2.55,4.3) if g.path.data.close else Vector3(0,5.,5.6)
+	var boom=Vector3(0,2.55,4.3) if g.path.data.close else Vector3(0,4.65,6.65)
 	boom=boom.rotated(Vector3.RIGHT,-pitch).rotated(Vector3.UP,orbit)
 	var shake=0. if g.path.data.low else (.13*hurt+.10*effect)*sin(g.time*103.)
 	g.camera.position=camera_anchor+boom+Vector3(shake,absf(shake)*.45,0)

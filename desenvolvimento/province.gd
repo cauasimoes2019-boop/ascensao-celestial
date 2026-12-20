@@ -1,0 +1,198 @@
+extends Node3D
+const A=preload("res://continent.gd")
+const R=preload("res://rhythm.gd")
+const Geo=preload("res://shapes.gd")
+const TURF=["72966d","417b5b","74989b","8d807e","948a6a","553655","ae5849","dcac64","549d96","d3e3ef"]
+const LEAVES=["f49d9a","58a669","379594","e26965","c4954b","a55dba","f5723e","dbae45","46ae95","effaff"]
+const STONE=["42596a","335d58","5a7586","604957","756455","473452","784546","ac6846","3a747c","7f98ae"]
+var grass=ShaderMaterial.new()
+var mobs=[]
+var locals=[]
+var cart
+var beacon
+var geo=Geo.new()
+var rng=RandomNumberGenerator.new()
+var z
+var wide
+var sc
+func make(g,zone):
+	g.add_child(self)
+	z=zone
+	rng.seed=671+z*139
+	sc=g.scape
+	wide=2.65 if z==8 else .62 if z==7 else 1.26
+	var floor_mesh=MeshInstance3D.new()
+	floor_mesh.mesh=PlaneMesh.new()
+	floor_mesh.mesh.size=Vector2(92,82)
+	grass.shader=preload("res://art/continent.gdshader")
+	grass.set_shader_parameter("grass",Color(TURF[z]))
+	grass.set_shader_parameter("soil",Color("b49582" if z in [0,3,4] else "d7bf94" if z!=9 else "96a9c2"))
+	grass.set_shader_parameter("city",z in [0,3,4])
+	grass.set_shader_parameter("width",wide)
+	floor_mesh.material_override=grass
+	add_child(floor_mesh)
+	for i in 68:
+		var t=i*TAU/68
+		var pos=Vector3(40*cos(t),-2,34*sin(t))
+		var high=rng.randf_range(6,18)*(1.48 if z in [2,9] else .68 if z in [6,8] else 1.)
+		geo.rock(pos,Vector3(8,high,7),STONE[z])
+		if z in [2,9]:geo.rock(pos+Vector3.UP*high*.78,Vector3(2.94,high*.27,2.62),"e2eff4")
+	for i in 4:
+		var dest=A.neighbor(z,i)
+		var end=R.world(A.C+A.DIR[i]*A.HALF)
+		if dest>=0:
+			sc.part(self,"Arch",end*.98,1.14,i*PI*.5)
+			geo.ring(end*.96+Vector3.UP*.032,1.25,.12,"fbd681",28)
+		else:geo.rock(end*1.13,Vector3(4,5,4),STONE[z])
+		var p=R.world(A.C+A.SITES[i])
+		geo.ring(p+Vector3.UP*.035,1.15,.064,"f7ce78",32)
+		for d in [-1,1]:
+			lamp(p+Vector3(1.6*d,0,1.4))
+			if i==0:
+				for j in 3:sc.part(self,"Pavilion",p+Vector3(4*d,0,4.2*(j-1)),.78+.13*(j%2))
+			elif i==1:
+				sc.part(self,"Pagoda",p+Vector3(3.7*d,0,-3),.97)
+			elif i==2:
+				for j in 4:
+					var b=p+Vector3(2.7*d,0,2.2*j-3)
+					var h=rng.randf_range(.48,3.2)
+					geo.post(b,h,.52,.44,STONE[z],6)
+					geo.post(b+Vector3.UP*h,.12,.54,.54,"d5a755",6)
+			else:
+				for j in 5:geo.rock(p+Vector3(d*(2.6+j*.34),0,-j),Vector3(1.7,3+j*.45,1.88),STONE[z])
+				for j in 4:geo.rock(p+Vector3(d*(1.3+j*.25),.6,-1.2),Vector3(.32,rng.randf_range(.66,1.7),.28),"77e2cf")
+		if i==1:sc.part(self,"Arch",p+Vector3.BACK*3,.91)
+		if i==3:geo.rock(p+Vector3(0,4,-1),Vector3(4.4,1.12,2.25),STONE[z])
+	for y in [-13.12,0.,13.12]:
+		var x=9.+1.32*sin(y*.24)
+		var length=wide+1.2
+		for j in 24:geo.tile(Vector3(x-length+(j+.5)*length/12.,.008,y),length/12.-.012,.046,2.44,"934f3c" if j%2 else "ae6544")
+		for d in [-1,1]:
+			geo.tile(Vector3(x,.52,y+1.19*d),2*length,.08,.11,"af4233")
+			for j in 5:
+				var b=Vector3(x-length+j*length*.5,0,y+1.19*d)
+				geo.post(b,.62,.087,.08,"773235",6)
+				geo.post(b+Vector3.UP*.62,.12,.11,.06,"ffcf6a",6)
+	var falls=Vector3(8.,0,-25.5)
+	for i in 9:geo.rock(falls+Vector3(i-4,0,-1.8),Vector3(2.,rng.randf_range(6,10),2.),STONE[z])
+	sc.plane(self,falls+Vector3.UP*3,Vector2(2*wide,6),true)
+	for i in 26:geo.rock(falls+Vector3(rng.randf_range(-wide,wide),.04,rng.randf_range(0,.7)),Vector3(.32,.21,.28),"b0ede6")
+	for d in [-1,1]:
+		for j in 6:
+			lamp(Vector3(d*1.62,0,4.7+j*3.8))
+			lamp(Vector3(d*1.62,0,-4.7-j*3.8))
+		if z in [0,3]:
+			for j in 5:sc.part(self,"Pagoda" if j==0 else "Pavilion",Vector3(d*5.9,0,-9.+4.6*j),.85)
+		elif z in [2,4,5,9]:
+			for j in 5:geo.rock(Vector3(5.4*d,0,-10.+j*4.8),Vector3(1.24,rng.randf_range(1,4),1.44),STONE[z])
+	sc.part(self,"Arch",Vector3(0,0,-5.6),.86)
+	forest(g.path.data.low)
+	geo.build(self).material_override=sc.rocks
+	geo=null
+	for i in (5 if z else 0):
+		var m=preload("res://spirits.gd").new()
+		m.make(self,[0,2,9,11,7,10,8,5,6,4][z],1,false)
+		mobs.append(m)
+	for i in 5:
+		var a=preload("res://warrior.gd").new()
+		a.make(self,false)
+		a.customize(i%2,(z+i)%3,i%4,0,i%4,0)
+		a.equip(i)
+		a.scale=Vector3.ONE*.56
+		locals.append(a)
+	var mark=Geo.new()
+	mark.ring(Vector3.UP*.06,1.46,.09,"ffe29a",48)
+	mark.rock(Vector3.UP*2.3,Vector3(.23,.45,.23),"ffd361")
+	beacon=mark.build(self)
+	var wagon=Geo.new()
+	wagon.tile(Vector3(0,.34,0),1.04,.16,1.57,"6c3832")
+	for d in [-1,1]:
+		for e in [-1,1]:
+			var axle=Vector3(.57*d,.32,e*.51)
+			wagon.beam(axle,axle+Vector3.RIGHT*d*.11,.33,.33,"4d2e31",12)
+			wagon.beam(axle,axle+Vector3.RIGHT*d*.13,.09,.09,"f5c673",8)
+			wagon.post(Vector3(.46*d,.5,e*.7),1.2,.043,.043,"743529",6)
+			wagon.tile(Vector3(.24*d,.5,e*.36),.45,.34,.66,"bc874c")
+			wagon.tile(Vector3(.24*d,.5,e*.36),.07,.37,.69,"ffe08a")
+	for j in 9:
+		var x=(j-4)*.16
+		wagon.tile(Vector3(x,1.7-.76*x*x,0),.17,.07,1.91,"c24832" if j%2 else "f1c477")
+	cart=wagon.build(self)
+	cart.set_meta("obstacle","Cart")
+func lamp(p):
+	geo.post(p,1.42,.064,.047,"643334",5)
+	geo.post(p+Vector3.UP*1.34,.44,.18,.18,"fc7039",6)
+	geo.post(p+Vector3.UP*1.43,.25,.19,.19,"ffce72",6)
+	geo.post(p+Vector3.UP*1.78,.19,.29,.04,"264457",6)
+func forest(low):
+	var models=[]
+	for i in 4:
+		var tree=Geo.new()
+		var leaf=LEAVES[z] if i%2==0 else ("e99b64" if z in [0,6,7] else "377767")
+		tree.post(Vector3.ZERO,2.6,.2,.076,"573b39",6)
+		for j in 6:
+			var a=Vector3(1.03,0,0).rotated(Vector3.UP,j*2.4+i)
+			var tip=a+Vector3.UP*(1.85+.24*j)
+			if z in [2,9]:
+				tree.post(Vector3.UP*(1.+.37*j),1.32,1.42-j*.18,0.,leaf,7)
+			elif z==1 and i%2:
+				tree.post(a*.6,tip.y,.066,.05,"719352",5)
+				tree.rock(tip,Vector3(.64,.45,.58),leaf)
+			else:
+				tree.beam(Vector3.UP*1.3,tip,.09,.03,"573b39",5)
+				tree.rock(tip,Vector3(1.14,.86,1.09),leaf)
+		var m=tree.build(self)
+		models.append(m.mesh)
+		m.queue_free()
+	for j in (260 if low else 540):
+		var p=Vector3(rng.randf_range(-34,34),0,rng.randf_range(-27,27))
+		if absf(p.x)<2.35 or absf(p.z)<2.35 or p.length()<5.4 or absf(p.x-9.-1.32*sin(p.z*.24))<wide+.6:continue
+		if absf(absf(p.x)-18)<4.8 or (absf(absf(p.z)-13.12)<1.5 and absf(p.x)<20):continue
+		if z in [0,3] and absf(p.x)<8 and absf(p.z)<12:continue
+		if j%3==0 or z==7 or (z==6 and j%2):
+			geo.rock(p,Vector3(.57,.54,.61)*rng.randf_range(.3,1.8),STONE[z])
+		else:
+			var tree=MeshInstance3D.new()
+			tree.mesh=models[j%4]
+			tree.material_override=sc.rocks
+			tree.position=p
+			tree.rotation.y=j*2.4
+			tree.scale=Vector3.ONE*rng.randf_range(.54,1.43)
+			tree.set_meta("obstacle","Tree")
+			tree.visibility_range_end=16 if low else 27
+			add_child(tree)
+		for k in 5:
+			var b=p+Vector3(sin(k*2.4),0,cos(k*2.4))*.7
+			geo.tri(b,b+Vector3(.12,.37,.1),b+Vector3(.17,0,0),LEAVES[z])
+func tick(o):
+	var g=o.g
+	var t=g.time
+	grass.set_shader_parameter("dusk",sc.dusk)
+	if not o.avatars.has(o.local_id):return
+	var a=o.avatars[o.local_id]
+	sc.avoid(self,a.position,g.camera.position)
+	sc.wind.position=a.position+Vector3(-2,4,-1)
+	sc.follow_shadow(sc.hero_shadow,a)
+	if is_instance_valid(o.enemy):sc.follow_shadow(sc.foe_shadow,o.enemy)
+	for i in locals.size():
+		var npc=locals[i]
+		var v=t*.22+1.8*i
+		var center=R.world(A.C+A.SITES[i-1]) if i else Vector3.ZERO
+		npc.position=center+Vector3(.89,0,6.8*sin(v))
+		npc.visible=npc.position.distance_squared_to(a.position)<196.
+		if npc.visible:
+			npc.rotation.y=PI if cos(v)<0 else 0.
+			npc.field_pose(t,absf(cos(v))*.72,0.,0.,0.,0.,false,false,false,0.,false,false,0.,0)
+	if o.field.size()<2:return
+	beacon.position=R.world(A.C+A.SITES[A.event(z,int(o.field[0]/A.CYCLE))])
+	beacon.rotation.y=t
+	cart.position=beacon.position+Vector3(-1.85,0,0)
+	for i in mobs.size():
+		if o.field.size()<7:break
+		var mob=mobs[i]
+		var info=o.field[i+2]
+		mob.position=R.world(Vector2(info[0],info[1]))
+		mob.visible=i!=int(o.field[1]) and info[2]>0 and mob.position.distance_squared_to(a.position)<361
+		if mob.visible:
+			mob.scale=Vector3.ONE*(1.78 if info[3] else 1.38)
+			mob.animate(t)

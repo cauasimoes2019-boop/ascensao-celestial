@@ -7,7 +7,7 @@ func run(g,mode):
 		await u.req.request_completed
 		print("OFFER ",u.state," ",u.message)
 		assert(u.state=="available")
-		assert(u.verified(u.envelope.replace("0.11.0","0.2.3")).is_empty())
+		assert(u.verified(u.envelope.replace("0.12.0","0.2.3")).is_empty())
 		u.state="downloading"
 		u.complete(HTTPRequest.RESULT_SUCCESS,200,[],PackedByteArray([1,2,3]))
 		assert(u.state=="error" and not FileAccess.file_exists(u.path(0)))
@@ -18,7 +18,7 @@ func run(g,mode):
 		print("DOWNLOAD PASS ",u.state)
 	elif mode=="reload":
 		u.activate()
-		assert(u.current==1100)
+		assert(u.current==1200)
 		print("LOAD PASS ",u.current_name)
 		u.confirm_start()
 	elif mode=="public":

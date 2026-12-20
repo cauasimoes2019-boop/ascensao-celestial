@@ -1,4 +1,5 @@
 extends SceneTree
+const Atlas=preload("res://continent.gd")
 const Rhythm=preload("res://rhythm.gd")
 const Trail=preload("res://trail.gd")
 const Dojo=preload("res://dojo.gd")
@@ -78,7 +79,7 @@ func handle(c,m):
 	if not m is Dictionary: return
 	if c.key=="":
 		if m.get("t")=="status":
-			send(c,{"t":"status","count":sessions.size(),"build":1100})
+			send(c,{"t":"status","count":sessions.size(),"build":1200})
 			return
 		var token=m.get("ticket","")
 		if m.get("t")!="auth" or m.get("v") not in [700.,800.] or not token is String or token.length()!=64:
@@ -98,7 +99,8 @@ func handle(c,m):
 		if sessions.has(key) or (not profiles.has_section(key) and profiles.get_sections().size()>=1500):
 			c.ws.close(1008)
 			return
-		c.fluid=m.get("build")==1100. and m.v==800.
+		c.continent=m.get("build")==1200. and m.v==800.
+		c.fluid=c.continent or (m.get("build")==1100. and m.v==800.)
 		c.modern=m.get("build")==1000. or c.fluid
 		c.protocol=int(m.v)
 		c.key=key
@@ -181,13 +183,13 @@ func handle(c,m):
 			return
 		var p=c.hero.duplicate(true)
 		if op=="gather" and c.inside and c.zone:
-			var patch=frontier.area(c.zone)
+			var patch=frontier.area(frontier.sector(c))
 			if patch.harvest>Time.get_ticks_msec()/1000.:
 				send(c,{"t":"notice","msg":"Aguarde a renovação da área"})
 				return
 		var count=p.life.collected
 		var notice=preload("res://pilgrim.gd").new().run(p,op,int(ix))
-		if p.life.collected>count and c.inside and c.zone:frontier.area(c.zone).harvest=Time.get_ticks_msec()/1000.+8
+		if p.life.collected>count and c.inside and c.zone:frontier.area(frontier.sector(c)).harvest=Time.get_ticks_msec()/1000.+8
 		if orders.member.has(c.key):
 			var home=orders.houses[orders.member[c.key]]
 			if home.active:
@@ -384,6 +386,7 @@ func login(c):
 	if c.protocol==800:
 		Asc.init(p)
 		Trail.init(p)
+		if not p.has("atlas"):p.atlas={"flags":0,"epoch":-1}
 		preload("res://pilgrim.gd").new().run(p)
 	if not p.has("sales"):p.sales=[]
 	if not p.has("offer"):p.offer=""
@@ -448,7 +451,22 @@ func plaza(dt):
 			var active=Time.get_ticks_msec()<c.get("until",0)
 			if not c.hero.rest and c.get("health",100)>0 and (active or c.dash>0):
 				var velocity=c.evade*9. if c.dash>0 else c.walk*Rhythm.rate(c.hero.get("mount",false),c.get("fly",false))
-				var point=Rhythm.clamp_point(Vector2(c.x,c.y)+velocity*minf(dt,.1))
+				var dest=Vector2(c.x,c.y)+velocity*minf(dt,.1)
+				var point=Atlas.bounds(dest) if c.continent else Rhythm.clamp_point(dest)
+				if c.continent:
+					var i=Atlas.gate(c.zone,point)
+					if i>=0 and Time.get_ticks_msec()>=c.get("route_at",0):
+						c.route_at=Time.get_ticks_msec()+500
+						var z=Atlas.neighbor(c.zone,i)
+						var save=c.hero.duplicate(true)
+						save.trail.zone=z
+						if z==1 and save.trail.step<=1:save.trail.step=2
+						if persist(c,save):
+							Rhythm.clear(c)
+							c.zone=z
+							c.wild=false
+							point-=Atlas.DIR[i]*(Atlas.HALF*2.-Vector2.ONE*2.)
+							send(c,{"t":"notice","msg":"Chegada • "+Trail.STOPS[z]})
 				c.x=point.x
 				c.y=point.y
 		elif not c.hero.rest and Time.get_ticks_msec()<c.get("until",0):
@@ -468,7 +486,7 @@ func plaza(dt):
 		if not c.get("inside",false) or c.play:continue
 		rows.append([c.id,display(c.key),c.x,c.y,c.hero.level,c.hero.sect,c.team,c.score,c.hero.weapon,c.hero.offer,c.zone,c.wild,c.hero.karma,c.hero.get("life",{}).get("look",[]),c.get("alt",0.),c.get("dash",0.),c.get("fly",false),companion(c.hero),maxf(0.,c.get("anim_until",0.)-now),maxf(0.,c.get("guard_until",0.)-now),c.get("style",""),c.get("health",100),c.get("ack",0)])
 	for c in clients.values():
-		if c.get("inside",false) and not c.play and (slow or c.get("fluid",false)):send(c,{"t":"plaza","encounter":frontier.snap(c,now),"list":rows,"id":c.id,"bid":lot(),"left":seconds_left()})
+		if c.get("inside",false) and not c.play and (slow or c.get("fluid",false)):send(c,{"t":"plaza","field":frontier.field(c),"encounter":frontier.snap(c,now),"list":rows,"id":c.id,"bid":lot(),"left":seconds_left()})
 func social(c,m):
 	if c.play or c.room!="":return
 	var op=m.get("op","")
@@ -485,6 +503,13 @@ func social(c,m):
 	if op in ["buy","offer","friend","mine","bid"]:
 		if Time.get_ticks_msec()<c.next_write:return
 		c.next_write=Time.get_ticks_msec()+150
+	if op=="discover" and c.get("continent",false):
+		if Time.get_ticks_msec()<c.next_write:return
+		c.next_write=Time.get_ticks_msec()+400
+		var saved=c.hero.duplicate(true)
+		var note=Atlas.visit(c,saved,int(Time.get_unix_time_from_system()))
+		if note!="" and (saved==c.hero or persist(c,saved)):send(c,{"t":"notice","msg":note})
+		return
 	if op in ["route","guide","bless","spring","shrine"]:
 		if c.protocol!=800 or not c.get("modern",false) or Time.get_ticks_msec()<c.get("route_at",0):return
 		c.route_at=Time.get_ticks_msec()+300
@@ -546,7 +571,7 @@ func social(c,m):
 				if spoils.has("trail"):Trail.hunt(spoils,c.zone)
 				if orders.member.has(player.key):spoils.dao[spoils.life.journey.focus]+=orders.houses[orders.member[player.key]].build[7]
 				if not spoils.has("asc"):continue
-				var area=frontier.area(c.zone)
+				var area=frontier.area(frontier.sector(c))
 				spoils.asc.gems[c.zone-1]+=1+int(area.elite)
 				if area.event==1:spoils.coin+=10
 				if area.event==2:spoils.ore+=3
