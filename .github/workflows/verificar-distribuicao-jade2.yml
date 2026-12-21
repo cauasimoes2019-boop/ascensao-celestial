@@ -17,7 +17,7 @@ jobs:
           echo '921675683268b9ce0316b92b3e2d24266c26b86b0bb012aa3d8fbecc0e603179  jogo.apk' | sha256sum -c -
           curl -fsSL --retry 3 'https://raw.githubusercontent.com/cauasimoes2019-boop/ascensao-celestial/main/jade2/canal.json' -o canal.json
           for attempt in $(seq 1 26); do
-            if python -c 'import json; assert json.loads(json.load(open("canal.json"))["payload"])["build"] >= 1200'; then break; fi
+            if python -c 'import json; assert json.loads(json.load(open("canal.json"))["payload"])["build"] >= 1308'; then break; fi
             sleep 15
             curl -fsSL --retry 2 'https://raw.githubusercontent.com/cauasimoes2019-boop/ascensao-celestial/main/jade2/canal.json' -o canal.json
           done
@@ -42,7 +42,7 @@ jobs:
           pathlib.Path('signature.bin').write_bytes(base64.b64decode(doc['signature'],validate=True))
           subprocess.run(['openssl','dgst','-sha256','-verify','updates.pub','-signature','signature.bin','payload.json'],check=True)
           m=json.loads(payload)
-          assert m['app']=='br.celestial.mirante.jade.nova' and m['engine']==3 and isinstance(m['build'],int) and m['build']>=1200
+          assert m['app']=='br.celestial.mirante.jade.nova' and m['engine']==3 and isinstance(m['build'],int) and m['build']>=1308
           print('BUILD',m['build'],m['version'],m['bytes'])
           url='https://raw.githubusercontent.com/cauasimoes2019-boop/ascensao-celestial/main/jade2/jade-'+str(m['build'])+'.pck'
           with urllib.request.urlopen(url,timeout=30) as r:
