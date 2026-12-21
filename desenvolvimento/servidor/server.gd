@@ -102,7 +102,8 @@ func handle(c,m):
 		if sessions.has(key) or (not profiles.has_section(key) and profiles.get_sections().size()>=1500):
 			c.ws.close(1008)
 			return
-		c.duelist=m.get("build")==1304. and m.v==800.
+		c.living=m.get("build")==1305. and m.v==800.
+		c.duelist=c.living or (m.get("build")==1304. and m.v==800.)
 		c.deep=c.duelist or (m.get("build")==1303. and m.v==800.)
 		c.explore=c.deep or (m.get("build")==1302. and m.v==800.)
 		if not c.deep and profiles.get_value(key,"hero",{}).get("level",0)>=90:
@@ -406,6 +407,7 @@ func login(c):
 		preload("res://pilgrim.gd").new().run(p)
 		if c.deep:Spirit.init(p)
 		if c.duelist:M.init(p)
+		if c.living:L.init(p)
 	if not p.has("sales"):p.sales=[]
 	if not p.has("offer"):p.offer=""
 	if not p.has("mining"):p.mining=0
@@ -454,6 +456,45 @@ func companion(p):
 	var k=p.life.jade.pet
 	var a=p.life.jade.pets[k]
 	return [k,a[1]/10,a[2],p.get("mount",false)]
+const L=preload("res://living.gd")
+var village=L.new()
+func pulse_action(c,m):
+	if not c.living or c.hero.rest or c.get("health",100)<=0 or c.get("fly",false):return
+	var now=Time.get_ticks_msec()
+	if now<c.next_write:return
+	c.next_write=now+300
+	var time=Time.get_unix_time_from_system()
+	var epoch=int(time)/L.CYCLE
+	var z=c.zone
+	var choice=m.get("choice")
+	var id=m.get("npc")
+	if m.get("zone")!=z or m.get("epoch")!=epoch or typeof(choice)!=TYPE_FLOAT or choice not in [0.,1.,2.]:return
+	if typeof(id)!=TYPE_FLOAT or not is_finite(id) or id< -2 or id>6 or floor(id)!=id:return
+	var at=Vector2(c.x,c.y)
+	var p=c.hero.duplicate(true)
+	var note=""
+	var portal=false
+	if id==-2 and c.site<0:note=L.tame(p,z,epoch)
+	elif id==-1:
+		if L.kind(z,epoch)==4 and choice==0:
+			if c.site<0 and at.distance_to(L.spot(z,epoch))<=3. and L.entry(p.living,z,epoch)[1]<0:
+				place_bid(c,m,epoch)
+			return
+		note=L.resolve(p,z,c.site,epoch,at,int(choice))
+		portal=L.kind(z,epoch)==3 and c.site<0 and choice==0
+	elif id>=0 and c.site<0:note=village.talk(p,z,int(id),int(choice),time,at)
+	if note=="":
+		send(c,{"t":"notice","msg":"Confira a distância e os requisitos no Mundo"})
+		return
+	if id==-1 and int(choice)==0 and L.entry(p.living,z,epoch)[1]==1:
+		var count=village.crowd(z,epoch)
+		if count[1]>count[3]:
+			X.pay(p,2)
+			note+=" • +2 pedras de apoio"
+	if not persist(c,p):return
+	if portal:land_at(c,3,X.gate_pos(z,3))
+	if id==-1 and L.entry(p.living,z,epoch)[1]>0:village.crowd(z,epoch)[int(choice)+1]+=1
+	send(c,{"t":"notice","msg":note})
 func plaza(dt):
 	for c in clients.values():
 		if not c.inside or c.play or c.protocol!=800:continue
@@ -508,7 +549,7 @@ func plaza(dt):
 	for c in clients.values():
 		if c.get("inside",false) and not c.play and (slow or c.get("fluid",false)):
 			var visible=rows.filter(func(r):return r[23]==c.get("site",-1) and (r[23]<0 or r[10]==c.zone))
-			send(c,{"t":"plaza","field":frontier.field(c),"encounter":frontier.snap(c,now),"list":visible,"id":c.id,"bid":lot(),"left":seconds_left()})
+			send(c,{"t":"plaza","pulse":village.frame(c,frontier) if c.get("living",false) else [],"field":frontier.field(c),"encounter":frontier.snap(c,now),"list":visible,"id":c.id,"bid":lot(),"left":seconds_left()})
 func social(c,m):
 	if c.play or c.room!="":return
 	var op=m.get("op","")
@@ -520,6 +561,9 @@ func social(c,m):
 			Trail.destination(c,c.hero.trail.zone)
 		return
 	if not c.inside:return
+	if op=="pulse":
+		pulse_action(c,m)
+		return
 	if op in ["arm","bind","lock","art"]:
 		if not c.duelist or c.hero.rest or c.get("health",100)<=0:return
 		if op=="lock":
@@ -639,6 +683,7 @@ func social(c,m):
 				if orders.member.has(player.key):spoils.dao[spoils.life.journey.focus]+=orders.houses[orders.member[player.key]].build[7]
 				if not spoils.has("asc"):continue
 				var area=frontier.area(frontier.sector(c))
+				if player.get("living",false):L.victory(spoils,c.zone,frontier.sector(c),area,int(Time.get_unix_time_from_system())/L.CYCLE)
 				spoils.asc.gems[c.zone-1]+=1+int(area.elite)
 				if area.event==1:spoils.coin+=10
 				if area.event==2:spoils.ore+=3
@@ -844,7 +889,7 @@ func notify_balance(id):
 		if peer.key==id:
 			peer.hero=profiles.get_value(id,"hero").duplicate(true)
 			send(peer,{"t":"hero","data":peer.hero})
-func place_bid(c,m):
+func place_bid(c,m,epoch=-1):
 	if m.get("price")!=price or c.key==high or c.hero.coin<price+2 or (price and seconds_left()==0):return
 	var buyer=c.hero.duplicate(true)
 	var previous={}
@@ -852,10 +897,13 @@ func place_bid(c,m):
 		previous=profiles.get_value(high,"hero")
 		var refund=previous.duplicate(true)
 		refund.coin+=price
+		if refund.has("life"):refund.life.coin=refund.coin
 		profiles.set_value(high,"hero",refund)
 		profiles.set_value(high,"bid",0)
 	var until=deadline if price else int(Time.get_unix_time_from_system())+60
 	buyer.coin-=price+2
+	if buyer.has("life"):buyer.life.coin=buyer.coin
+	if epoch>=0:buyer.living.book[str(c.zone)]=[epoch,1,0]
 	profiles.set_value(c.key,"bid",price+2)
 	profiles.set_value(c.key,"deadline",until)
 	if not persist(c,buyer):
@@ -865,6 +913,7 @@ func place_bid(c,m):
 			profiles.set_value(high,"bid",price)
 		return
 	if high!="":notify_balance(high)
+	if epoch>=0:village.crowd(c.zone,epoch)[1]+=1
 	high=c.key
 	price+=2
 	deadline=until
@@ -873,6 +922,7 @@ func settle():
 	var prev=profiles.get_value(high,"hero")
 	var winner=prev.duplicate(true)
 	winner.ore+=5
+	if winner.has("life"):winner.life.ore=winner.ore
 	winner.sales.push_front("Leilão • 5 minérios por %d pedras"%price)
 	if winner.sales.size()>12:winner.sales.pop_back()
 	profiles.set_value(high,"hero",winner)

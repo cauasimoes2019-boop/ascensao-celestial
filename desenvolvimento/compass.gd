@@ -5,6 +5,7 @@ const Trail=preload("res://trail.gd")
 const Asc=preload("res://ascension.gd")
 const INK=Color("081c2bf2")
 const LINE=Color("416663")
+var news=preload("res://bulletin.gd").new()
 var arsenal=preload('res://arsenal.gd').new()
 var sheet=""
 var hold=-1
@@ -57,7 +58,9 @@ func action(o,op):
 		o.motion()
 	elif op in ["rise","lower"]:o.send({"t":"social","op":"height","up":op=="rise"})
 	elif op.begins_with("warp"):o.send({"t":"social","op":"warp","zone":int(op.substr(4))})
-	elif op.begins_with("mark"):route=int(op.substr(4))
+	elif op.begins_with("mark"):
+		news.follow=-2
+		route=int(op.substr(4))
 	elif op=="discover":o.send({"t":"social","op":"discover"})
 	elif op.begins_with("go"):
 		o.turn=0.
@@ -77,6 +80,7 @@ func action(o,op):
 		o.social(op,o.g.hud.chat_field)
 	elif op=="gather":o.send({"t":"life","op":"gather","i":0})
 func tick(o,dt):
+	news.tick(o,dt)
 	repeat-=dt
 	swing=maxf(0,swing-dt)
 	arrow=maxf(0,arrow-dt)
@@ -115,6 +119,9 @@ func modal(h,o,t):
 	h.box(Rect2(0,0,h.w,h.h),Color("030e18c9"))
 	h.box(Rect2(x,y,1012,616),INK,LINE,18)
 	h.button(Rect2(x+811,y+22,171,54),"Voltar","trail/close",false,20)
+	if sheet=="news":
+		news.panel(h,o,x,y)
+		return
 	if sheet=="arsenal":
 		arsenal.panel(h,o,x,y)
 		return
@@ -245,7 +252,10 @@ func draw(h,o):
 	elif route>=8:task="Rota  ›  "+X.title(o.zone,route-4)
 	elif route>=0 and route<4:task="Rota  ›  "+X.title(o.zone,route)
 	if o.hero.rest:task="Cultivo  ›  Sair do retiro para agir"
-	if not t.hidden or o.hero.rest or interior or route>=0:
+	var tracking=news.follow>=-1 and o.pulse.size()>0 and (not interior or (o.site==3 and news.follow==-1 and preload("res://living.gd").kind(o.zone,news.epoch)==3))
+	if tracking:
+		task=news.title(o,news.follow)+"  ·  "+("Abra Mundo" if pos.distance_to(news.goal(o,news.follow))<2.85 else "Siga a seta")
+	if not t.hidden or o.hero.rest or interior or route>=0 or tracking:
 		var x=h.w*.5-302
 		h.box(Rect2(x,22,452,69),INK,LINE)
 		h.txt(X.title(o.zone,o.site) if interior else ("PASSO %d / 4"%(step+1)) if step<4 and route<0 else "EXPLORAÇÃO",x+18,46,15,h.JADE)
@@ -269,9 +279,12 @@ func draw(h,o):
 				elif not taken or k not in ["Cume","Veio de Qi","Segredo"]:h.button(Rect2(h.w*.5-150,h.h-110,300,68),label,"trail/explore",true,20)
 			if not o.zone:h.button(Rect2(h.w-338,h.h-194,306,70),"Expedições","trail/places",false,22)
 		if o.flying and not field:h.button(Rect2(h.w-338,h.h-194,306,70),"Pousar","trail/fly",false,22)
+	if tracking:destination=news.goal(o,news.follow)
+	if o.pulse.size() and not o.flying and (not interior or (o.site==3 and preload("res://living.gd").kind(o.zone,news.epoch)==3)):
+		h.button(Rect2(278,h.h-167,136,62),"Mundo","pulse/open",tracking,19)
 	arsenal.draw(h,o)
 	if not field:
-		if interior or route>=0:arrow_to(h,o,next_step(o,destination))
+		if tracking or interior or route>=0:arrow_to(h,o,next_step(o,destination))
 		if interior:return
 		h.button(Rect2(h.w-338,h.h-107,306,76),"Ir à Floresta" if step<3 else "Explorar regiões","trail/go1" if step<3 else "trail/map",true,23)
 		return
@@ -282,8 +295,11 @@ func draw(h,o):
 	h.txt("Vida  %d / 100"%e[2],44,127,19,h.JADE)
 	h.box(Rect2(44,138,250,7),LINE)
 	if e[2]>0:h.box(Rect2(44,138,2.5*e[2],7),h.JADE)
-	h.txt(("Chefe " if e[8] and not interior else "")+(X.title(o.zone,o.site) if interior and X.kind(o.zone,o.site)=="Chefe" else Asc.MOBS[o.zone-1] if not interior else "Guardião")+"  %d/%d"%[e[0],e[1]],44,174,16 if interior else 19,h.CREAM)
-	h.txt(Asc.EVENTS[int(e[7])],44,203,18,h.GOLD)
+	h.txt(("Chefe " if e[8] and not interior else "")+(X.title(o.zone,o.site) if interior and X.kind(o.zone,o.site)=="Chefe" else preload("res://living.gd").BEAST[preload("res://living.gd").species(o.zone,int(o.pulse[1]))] if o.pulse.size() and not interior else Asc.MOBS[o.zone-1] if not interior else "Guardião")+"  %d/%d"%[e[0],e[1]],44,174,16 if interior else 19,h.CREAM)
+	var intent=Asc.EVENTS[int(e[7])]
+	if o.pulse.size():
+		intent=o.pulse[4]+"  ·  "+(["Comum","Rara","Mutante"][int(o.pulse[2])] if o.pulse[3]==1 else "Fase %d"%o.pulse[3])
+	h.txt(intent,44,203,18,h.GOLD)
 	var hint="Distância  %.1f"%dist
 	if e[6]>0:hint="Recuperando • %d s"%ceili(e[6])
 	elif e[0]<=0:hint="Retorno • %d s"%ceili(e[4])
@@ -298,7 +314,7 @@ func draw(h,o):
 	var goal=d.aim
 	if pin=="spring" or e[2]<30:goal=Trail.SPRING
 	elif step>=3 and pin=="shrine" and not sealed:goal=Trail.SHRINE
-	if route>=0 or interior:goal=destination
+	if tracking or route>=0 or interior:goal=destination
 	arrow_to(h,o,next_step(o,goal))
 	if not interior and pos.distance_to(Trail.SHRINE)<=1.35 and not sealed:h.button(Rect2(h.w*.5-150,h.h-110,300,68),"Ativar santuário","trail/shrine",true,21)
 	elif not interior and pos.distance_to(Trail.SPRING)<=1.35:h.button(Rect2(h.w*.5-150,h.h-110,300,68),"Beber da fonte","trail/spring",true,21)
@@ -379,6 +395,7 @@ func radar(h,o):
 			if route==i+4:
 				title=X.kind(o.zone,i)
 				dest=pt
+	if o.pulse.size():news.radar(h,o,origin,factor)
 	for i in range(2,o.field.size()):
 		var m=o.field[i]
 		if m[2]>0:h.draw_circle(origin+(Vector2(m[0],m[1])-A.C)*factor,3.6,Color("fa8369"))

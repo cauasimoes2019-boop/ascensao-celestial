@@ -3,7 +3,55 @@ const M=preload("res://martial.gd")
 const X=preload("res://expedition.gd")
 const Atlas=preload("res://continent.gd")
 const R=preload("res://rhythm.gd")
+const L=preload("res://living.gd")
 var areas={}
+func behaviour(z,a,now,dt,target,closest):
+	var epoch=int(Time.get_unix_time_from_system())/L.CYCLE
+	var k=L.kind(z%10,epoch)
+	var raid=z>=10 and z<50 and k in L.HUNT and L.camp(z%10,epoch)==z/10
+	var phase=1
+	if champion(z) or a.elite or (raid and k==10):
+		phase=3 if a.hp*3<=a.max else 2 if a.hp*3<=a.max*2 else 1
+	if phase>a.get("phase",1):
+		a.pattern=phase-1
+		a.guard=now+.8 if phase==2 else 0.
+		a.counter=now+1.45
+	a.phase=phase
+	a.intent="Território"
+	var home=origin(z)
+	if target==null:
+		if z>=10 and z<50:
+			var orbit=Vector2.from_angle(now*.47+z)
+			home+=orbit*1.65
+			if raid:a.intent="Invasor" if k!=10 else "Ancestral"
+			elif z/10 in [1,2]:
+				var other=area(z+10 if z/10==1 else z-10)
+				if other.hp>0:
+					var hunt=maxf(0.,sin(now*.21))
+					home+=Vector2.RIGHT*(10.5 if z/10==1 else -7.)*hunt
+					a.intent="Caça" if z/10==1 else "Em alerta"
+					if z/10==2 and other.pos.distance_to(a.pos)<10.:
+						home+=Vector2.RIGHT*3.
+						a.intent="Foge"
+			elif z/10==3:a.intent="Matilha"
+		a.pos=X.slide(z%10,(z-100)/10 if z>=100 else -1,a.pos,a.pos.move_toward(home,dt*2.45))
+		return
+	if a.stun>now or a.counter-now<=.58:return
+	var foe=Vector2(target.x,target.y)
+	var speed=2.6+.55*(phase-1)
+	if z/10==3 and a.pattern==1:speed+=1.4
+	if raid and k==0:speed+=.7
+	var dest=foe
+	a.intent="Persegue"
+	if z<100 and a.pos.distance_to(home)>6.5:
+		dest=home
+		a.intent="Recua"
+	elif z>=10 and z<50 and not raid and not a.elite and a.hp*4<a.max and closest<3. and a.pos.distance_to(home)<4.:
+		dest=a.pos+foe.direction_to(a.pos)*2.
+		a.intent="Foge"
+	elif closest<=1.18:return
+	a.pos=X.slide(target.zone,target.site,a.pos,a.pos.move_toward(dest,dt*speed))
+
 func sector(c):
 	if c.get("site",-1)>=0:return 100+c.site*10+c.zone
 	if not c.get("continent",false) or not c.zone:return c.zone
@@ -30,7 +78,7 @@ func field(c):
 			out.append([a.pos.x,a.pos.y,a.hp,a.elite])
 	return out
 func origin(zone):
-	return R.CENTER if zone>=100 else Atlas.camp(zone/10)
+	return R.CENTER if zone>=100 else L.home(zone)
 func champion(zone):
 	return zone>=100 and X.kind(zone%10,(zone-100)/10)=="Chefe"
 func area(zone):
@@ -94,15 +142,21 @@ func act(c,op,clients,now):
 	a.respawn=now+(16 if c.get("fluid",false) else 45)
 	return awarded
 func tick(clients,now):
+	var regions={}
+	for peer in clients.values():
+		if peer.inside and not peer.play and peer.get("living",false) and peer.site<0:regions[peer.zone]=true
 	for z in areas.keys():
 		var a=areas[z]
 		if a.hp<=0 and now>=a.respawn:
 			a.round+=1
+			a.phase=1
+			a.pos=origin(z)
 			a.elite=champion(z) or a.round%3==2
 			a.event=randi_range(0,3)
 			a.max=(110+(z%10)*35)*(2 if a.elite else 1)
 			a.hp=a.max
 			a.respawn=0.
+			a.aggro=""
 			a.posture=0
 			a.air=0.
 			a.broken=0.
@@ -112,15 +166,23 @@ func tick(clients,now):
 		var target=null
 		var closest=100.
 		var legacy=false
+		var living=z>=10 and z<50 and regions.has(z%10)
 		for b in clients.values():
 			if not b.inside or b.play or sector(b)!=z or b.get("health",100)<=0:continue
 			if not b.get("fluid",false):legacy=true
-			if a.hit.get(b.key,-100.)+15<now or b.hero.rest:continue
+			if b.get("living",false):
+				living=true
+				if z>=10 and z<50 and z/10!=2 and near(b)<2.8 and not b.hero.rest and not a.counter:
+					a.aggro=b.key
+					a.counter=now+2.5
+			if b.hero.rest:continue
+			if a.hit.get(b.key,-100.)+15<now and (a.get("aggro","")!=b.key or near(b)>5.):continue
 			var dist=near(b)
 			if dist<closest:
 				closest=dist
 				target=b
 		if legacy:a.pos=R.CENTER
+		elif living:behaviour(z,a,now,dt,target,closest)
 		elif target==null:
 			var patrol=origin(z)
 			if z>=10 and z<100:patrol+=Vector2.from_angle(now*.55+z)*1.65
@@ -131,7 +193,8 @@ func tick(clients,now):
 		if not a.counter or now<a.counter or a.stun>now:continue
 		var any=false
 		for c in clients.values():
-			if not c.inside or c.play or sector(c)!=z or not a.hit.has(c.key) or a.hit[c.key]+15<now:continue
+			if not c.inside or c.play or sector(c)!=z or c.hero.rest:continue
+			if a.hit.get(c.key,-100.)+15<now and (a.get("aggro","")!=c.key or near(c)>5.):continue
 			any=true
 			var modern=c.get("fluid",false)
 			var radius=[2.4,2.9,3.35][a.pattern] if modern else 3.2
@@ -139,6 +202,16 @@ func tick(clients,now):
 			var amount=18+(z%10)*2+6*int(a.elite)+4*int(a.event==3)
 			if modern:
 				amount+=a.pattern*2
+				if c.get("living",false):
+					amount+=3*(a.get("phase",1)-1)+2*L.variant(z,a)
+					if z/10==3:amount+=3
+					var epoch=int(Time.get_unix_time_from_system())/L.CYCLE
+					if z>=10 and z<50 and L.camp(c.zone,epoch)==z/10:
+						match L.kind(c.zone,epoch):
+							0:amount+=5
+							1:amount-=clampi(c.hero.living.rep,0,5)
+							6:amount+=4 if a.pattern==1 else 0
+							10:amount+=a.get("phase",1)*2
 				if c.get("guard_until",0.)>=now:
 					if c.guard_until-now>=.47:
 						c.riposte=now+1.6
@@ -161,9 +234,10 @@ func tick(clients,now):
 				a.hit.erase(c.key)
 		a.pattern=(a.pattern+1)%3
 		a.guard=now+.95 if any and a.pattern==2 else 0.
-		a.counter=now+([2.7,2.25,3.2][a.pattern] if not legacy else 3.) if any else 0.
+		a.counter=now+([2.7,2.25,3.2][a.pattern] if not legacy else 3.)/ (1.+.18*(a.get("phase",1)-1)) if any else 0.
 		if not any:
 			a.hit.clear()
+			a.aggro=""
 			a.hp=a.max
 	for c in clients.values():
 		if c.get("health",100)==0 and now>=c.revive:

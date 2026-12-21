@@ -162,7 +162,7 @@ func _process(dt):
 		return
 	if ws.get_ready_state()!=WebSocketPeer.STATE_OPEN: return
 	if not logged:
-		send({"t":"auth","v":VERSION,"build":1304,"ticket":ticket,"recover":recovery})
+		send({"t":"auth","v":VERSION,"build":1305,"ticket":ticket,"recover":recovery})
 		logged=true
 	while ws.get_available_packet_count()>0:
 		clock=0
@@ -184,6 +184,8 @@ func _process(dt):
 				var next=m.get("encounter",[])
 				encounter=next
 				field=m.get("field",[])
+				pulse=m.get("pulse",[])
+				if pulse.size():compass.news.sync(self)
 				people=m.list
 				price=int(m.get("bid",0))
 				left=int(m.get("left",0))
@@ -288,6 +290,7 @@ func _process(dt):
 
 var people=[]
 var messages=[]
+var pulse=[]
 var local_id=0
 var selected=0
 var channel=0
@@ -469,17 +472,23 @@ func world(dt):
 		step_timer-=dt
 		if step_timer<=0 and (g.stick.length()>.01 or moving):motion()
 	if zone and encounter.size()>=7:
+		var beast=preload("res://living.gd").species(zone,int(pulse[1])) if pulse.size() else -1
+		if is_instance_valid(enemy) and beast>=0 and enemy.kind!=beast:
+			enemy.queue_free()
+			enemy=null
 		if not is_instance_valid(enemy):
 			enemy=preload("res://spirits.gd").new()
 			var species=[0,2,9,11,7,10,8,5,6,4][zone]
 			if site>=0:species=([0,1,3,0,9,7,8,5,6,4][zone] if site==9 else 10 if site==6 and zone==9 else (zone+site)%12)
-			enemy.make(g,species,2,true)
+			enemy.make(g,beast if beast>=0 else species,2,true)
 			enemy.scale=Vector3.ONE*1.38
 		if encounter.size()>20 and not is_instance_valid(burst):
 			burst=preload("res://impact.gd").new()
 			burst.setup(g)
 		enemy.visible=encounter[0]>0 or drive.effect>.025
 		enemy.scale=Vector3.ONE*(1.78 if encounter.size()>=9 and encounter[8] else 1.38)
+		if pulse.size():
+			enemy.scale*=1.+pulse[2]*.09+.07*(pulse[3]-1)
 		enemy.animate(g.time)
 		var threat=R.world(drive.aim)
 		threat.y=terrain(threat)

@@ -121,7 +121,7 @@ func backdrop():
 	diamond(p,18,GOLD)
 	diamond(p,10,GOLD,true)
 	line(p-Vector2(0,25),p+Vector2(0,25),GOLD,1)
-	txt("C O N T I N E N T E   V I V O    •    0.13.0-D",l+54,v+74,18,GOLD)
+	txt("C O N T I N E N T E   V I V O    •    0.13.0-E",l+54,v+74,18,GOLD)
 	if game.scene=="title":game.gate.title(self,l,v)
 	elif game.scene=="account":game.online.account.draw(self,l,v)
 	elif game.scene=="life":game.gate.panel(self,l,v)
@@ -440,6 +440,9 @@ func editor_field(field,placeholder):
 	field.max_length=160
 	field.hide()
 func navigate(id):
+	if id.begins_with("pulse/"):
+		game.online.compass.news.action(game.online,id.substr(6))
+		return
 	if id.begins_with("blade/"):
 		game.online.compass.arsenal.action(game.online,id.substr(6))
 		return

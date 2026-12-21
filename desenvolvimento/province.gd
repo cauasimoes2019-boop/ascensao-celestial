@@ -24,6 +24,10 @@ func height_at(p):
 var grass=ShaderMaterial.new()
 var mobs=[]
 var locals=[]
+var cast=[]
+var signal_ring
+var escorts=[]
+const L=preload("res://living.gd")
 var cart
 var beacon
 var geo=Geo.new()
@@ -130,16 +134,39 @@ func make(g,zone):
 	geo=null
 	for i in (5 if z else 0):
 		var m=preload("res://spirits.gd").new()
-		m.make(self,[0,2,9,11,7,10,8,5,6,4][z],1,false)
+		m.make(self,L.species(z,z+i*10),1,i==4)
 		mobs.append(m)
-	for i in 5:
+	for i in 9:
 		var a=preload("res://warrior.gd").new()
 		a.make(self,false)
 		a.customize(i%2,(z+i)%3,i%4,(z+i)%6,i%4,i%3)
-		a.equip(i)
+		a.equip([0,3,1,4,2,5,7,5,5][i])
 		a.contact.visible=not sun.shadow_enabled
 		a.scale=Vector3.ONE*.56
-		locals.append(a)
+		if i<5:locals.append(a)
+		cast.append(a)
+		a.hide()
+		if i<7:
+			var tag=Label3D.new()
+			tag.text=L.NAME[i]+"  ·  "+L.ROLE[i]
+			tag.position.y=3.7
+			tag.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+			tag.font_size=38
+			tag.outline_size=9
+			tag.modulate=Color("ffe7a4")
+			tag.pixel_size=.007
+			a.add_child(tag)
+	var sig=Geo.new()
+	sig.ring(Vector3.UP*.08,1.95,.07,"ffa673",54)
+	for j in 6:
+		var pt=Vector3(1.85,.25,0).rotated(Vector3.UP,TAU*j/6)
+		sig.rock(pt,Vector3(.1,.22,.1),"ffd582")
+	signal_ring=sig.build(self)
+	for j in 2:
+		var wolf=preload("res://spirits.gd").new()
+		wolf.make(self,5,1,false)
+		escorts.append(wolf)
+		wolf.hide()
 	var mark=Geo.new()
 	mark.ring(Vector3.UP*.06,1.46,.09,"ffe29a",48)
 	mark.rock(Vector3.UP*2.3,Vector3(.23,.45,.23),"ffd361")
@@ -228,21 +255,46 @@ func tick(o):
 		sc.follow_shadow(sc.foe_shadow,o.enemy)
 		if sun.shadow_enabled:sc.foe_shadow.hide()
 		sc.foe_shadow.position.y+=height_at(o.enemy.position)
-	for i in locals.size():
-		var npc=locals[i]
-		var v=t*.22+1.8*i
-		var center=R.world(A.C+A.SITES[i-1]) if i else Vector3.ZERO
-		npc.position=center+Vector3(.89,0,6.8*sin(v))
-		if i==0:npc.position=Vector3(-.94,0,-7.6+2.25*sin(v))
+	if not o.pulse.size():return
+	var n=o.compass.news
+	var event=L.kind(z,n.epoch)
+	signal_ring.position=R.world(L.spot(z,n.epoch))
+	signal_ring.position.y=height_at(signal_ring.position)
+	signal_ring.rotation.y=t*.36
+	signal_ring.visible=signal_ring.position.distance_squared_to(a.position)<484.
+	show_event(event,t)
+	for i in cast.size():
+		var npc=cast[i]
+		if i>=7 and event not in [0,1,5,6,8]:
+			npc.hide()
+			continue
+		var idx=mini(i,6)
+		var pt=n.town.at(z,idx,n.clock)
+		var delta=pt-n.town.at(z,idx,n.clock-.12)
+		if i>=7:
+			var offset=Vector2.from_angle(t*.66+PI*i)
+			pt=L.spot(z,n.epoch)+offset*1.6
+			delta=-offset
+		elif i in [5,6] and event in [0,1,6]:
+			delta=L.spot(z,n.epoch)-pt
+		npc.position=R.world(pt)
 		npc.position.y=height_at(npc.position)
 		npc.visible=npc.position.distance_squared_to(a.position)<196.
 		if npc.visible:
-			npc.rotation.y=PI if cos(v)<0 else 0.
-			
-			npc.resting=absf(cos(v))<.21
+			if delta.length()>.001:npc.rotation.y=atan2(delta.x,delta.y)
+			npc.resting=n.night() and i in [0,1,4]
 			npc.skin.set_shader_parameter("dusk",sc.dusk)
 			npc.eyes.set_shader_parameter("dusk",sc.dusk)
-			npc.field_pose(t,0. if npc.resting else absf(cos(v))*.72,0.,0.,0.,0.,false,false,false,0.,false,false,0.,0)
+			var train=(i==0 and not n.night()) or i>=7
+			npc.field_pose(t,0. if npc.resting or i>=7 else minf(.82,delta.length()*6.),maxf(0.,.41-fposmod(t+i,1.6)) if train else 0.,0.,.4 if i==2 and n.night() else 0.,0.,false,false,false,0.,false,false,0.,int(t/1.6)%3)
+	if o.field.size()>=7:
+		var lead=o.field[5]
+		for j in escorts.size():
+			var pet=escorts[j]
+			pet.position=R.world(Vector2(lead[0],lead[1])+Vector2.from_angle(j*PI+t*.93)*1.1)
+			pet.position.y=height_at(pet.position)
+			pet.visible=lead[2]>0 and pet.position.distance_squared_to(a.position)<196.
+			if pet.visible:pet.animate(t)
 	if o.field.size()<2:return
 	beacon.position=R.world(A.C+A.SITES[A.event(z,int(o.field[0]/A.CYCLE))])
 	beacon.rotation.y=t
@@ -262,3 +314,55 @@ func _exit_tree():
 	if is_instance_valid(sc) and sc.env:
 		sc.env.fog_depth_end=55.
 		sc.env.fog_light_color=Color("ffd3bb").lerp(Color("374c75"),sc.dusk)
+
+var omen
+var last_event=-1
+func show_event(k,t):
+	if k!=last_event:
+		last_event=k
+		if is_instance_valid(omen):omen.queue_free()
+		var art=Geo.new()
+		match k:
+			0,3:
+				for j in 28:
+					var r=Vector3(cos(j*TAU/28),sin(j*TAU/28),0)
+					var pt=Vector3.UP*1.55+r*1.44
+					art.rock(pt,Vector3(.21,.22,.15),"ff6252" if k==0 else "76dcff")
+					if j%4==0:art.beam(pt,pt+r*.62,.13,.01,"ffde99")
+			1,5,6:
+				for d in [-1,1]:
+					var foot=Vector3(1.75*d,0,-.5)
+					art.beam(foot,foot+Vector3.UP*3.4,.06,.04,"865034")
+					art.tile(foot+Vector3.UP*3.16,1.18,.07,.1,"ffc474")
+					art.tile(foot+Vector3.UP*2.35,.94,1.48,.08,"a42c43" if d<0 or k==1 else "325e81")
+					art.rock(foot+Vector3.UP*2.35,Vector3(.28,.48,.12),"ffdb8a")
+			2,4,9:
+				art.tile(Vector3.UP*.4,1.35,.78,.83,"793932")
+				art.tile(Vector3.UP*.8,1.48,.12,.95,"ffc270")
+				for d in [-1,1]:art.tile(Vector3(d*.47,.4,0),.11,.84,.9,"eaa451")
+				art.rock(Vector3.UP*1.32,Vector3(.26,.44,.26),"81ffcf")
+			7:
+				for j in 4:
+					var pt=Vector3(1.6,0,0).rotated(Vector3.UP,PI*.5*j)
+					var last=pt
+					for n in range(1,8):
+						var end=pt+Vector3(.28*(-1 if n%2 else 1),.65*n,0)
+						art.beam(last,end,.055,.025,"a0eaff")
+						last=end
+			8,10:
+				for j in 9:
+					var pt=Vector3(1.55,.8,0).rotated(Vector3.UP,TAU*j/9)
+					art.rock(pt,Vector3(.13,.44,.14),"a4efff" if k==8 else "ff895e")
+		omen=art.build(self)
+		var tag=Label3D.new()
+		tag.text=L.EVENTS[k]
+		tag.position.y=3.9
+		tag.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+		tag.pixel_size=.009
+		tag.font_size=38
+		tag.modulate=Color("ffdc88")
+		omen.add_child(tag)
+	omen.position=signal_ring.position
+	omen.visible=signal_ring.visible
+	if k in [7,8,10]:omen.rotation.y=t*.61
+	if k==7:omen.scale.y=1.+.2*sin(t*15.)
