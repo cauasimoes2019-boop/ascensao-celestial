@@ -26,6 +26,7 @@ func _ready():
 	assert(g.online.field.size()==2 and g.online.province.locals.size()==5)
 	var o=g.online
 	assert(o.hero.has("circle"))
+	await click("ui/more")
 	await click("socialg/open")
 	await get_tree().create_timer(.3).timeout
 	await click("socialg/tab3")

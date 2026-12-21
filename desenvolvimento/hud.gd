@@ -121,7 +121,7 @@ func backdrop():
 	diamond(p,18,GOLD)
 	diamond(p,10,GOLD,true)
 	line(p-Vector2(0,25),p+Vector2(0,25),GOLD,1)
-	txt("C O N T I N E N T E   V I V O    •    0.13.0-G",l+54,v+74,18,GOLD)
+	txt("C O N T I N E N T E   V I V O    •    0.13.0",l+54,v+74,18,GOLD)
 	if game.scene=="title":game.gate.title(self,l,v)
 	elif game.scene=="account":game.online.account.draw(self,l,v)
 	elif game.scene=="life":game.gate.panel(self,l,v)
@@ -293,7 +293,7 @@ func _draw():
 		var msg=game.path.toast
 		var width=FACE.get_string_size(msg,HORIZONTAL_ALIGNMENT_LEFT,-1,21).x+48
 		var top=182 if game.scene=="plaza" and game.online.roam else 12
-		if game.scene=="plaza" and game.online.compass.sheet in ["arsenal","hall","social"]:top=h-66
+		if game.scene=="plaza" and game.online.compass.sheet!="":top=h-66
 		box(Rect2((w-width)/2,top,width,51),Color("0d222dfc"),JADE)
 		txt(msg,w/2,top+34,21,JADE,true)
 
@@ -320,7 +320,7 @@ func drag(index,p):
 			orbit_y=p.y
 		elif game.scene=="world":game.yaw-=dx*.008
 		else:game.preview_turn+=dx*.009
-	if joystick==index: game.stick=((p-origin)/64).limit_length()
+	if joystick==index: game.stick=((p-origin)/(game.online.compass.book.travel() if game.scene=="plaza" else 64.)).limit_length()
 
 func touch(index,p,down):
 	if not down:
@@ -402,7 +402,7 @@ func touch(index,p,down):
 		orbit_y=p.y
 	if (game.scene in ["fight","world"] or (game.scene=="plaza" and game.online.roam)) and p.x<w*.46 and p.y>h*.42 and joystick==-1:
 		joystick=index
-		origin=Vector2(172,h-153)
+		origin=game.online.compass.book.center(h) if game.scene=="plaza" else Vector2(172,h-153)
 		drag(index,p)
 
 func update_panel(l,v):
@@ -440,6 +440,9 @@ func editor_field(field,placeholder):
 	field.max_length=160
 	field.hide()
 func navigate(id):
+	if id.begins_with("ui/"):
+		game.online.compass.book.act(game.online,id.substr(3))
+		return
 	if id.begins_with("socialg/"):
 		game.online.company.action(game.online,id.substr(8))
 		return

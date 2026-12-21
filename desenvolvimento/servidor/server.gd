@@ -82,7 +82,7 @@ func handle(c,m):
 	if not m is Dictionary: return
 	if c.key=="":
 		if m.get("t")=="status":
-			send(c,{"t":"status","count":sessions.size(),"build":1200})
+			send(c,{"t":"status","count":sessions.size(),"build":1308})
 			return
 		var token=m.get("ticket","")
 		if m.get("t")!="auth" or m.get("v") not in [700.,800.] or not token is String or token.length()!=64:
@@ -99,13 +99,13 @@ func handle(c,m):
 				c.ws.close(1008)
 				return
 			key=owner
-		if sessions.has(key) and m.get("build")==1307.:
+		if sessions.has(key) and m.get("build") in [1307.,1308.]:
 			c.ws.close(1013)
 			return
 		if sessions.has(key) or (not profiles.has_section(key) and profiles.get_sections().size()>=1500):
 			c.ws.close(1008)
 			return
-		c.network=m.get("build")==1307. and m.v==800.
+		c.network=m.get("build") in [1307.,1308.] and m.v==800.
 		c.guilds=c.network or (m.get("build")==1306. and m.v==800.)
 		c.living=c.guilds or (m.get("build")==1305. and m.v==800.)
 		c.duelist=c.living or (m.get("build")==1304. and m.v==800.)

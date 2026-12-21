@@ -35,7 +35,9 @@ func action(o,op):
 		o.compass.sheet="arsenal"
 		pick=M.weapon(o.hero)
 		return
-	if cmd=="page":tab=i
+	if cmd=="page":
+		tab=i
+		if i!=0:release_preview()
 	if cmd=="weapon":pick=i
 	if cmd=="school":school=posmod(school+(1 if i else -1),10)
 	if cmd=="tech":selected=i
@@ -46,10 +48,11 @@ func panel(h,o,x,y):
 	for i in 3:h.button(Rect2(x+28+i*222,y+22,207,54),["Armas","Técnicas","Como lutar"][i],"blade/page_"+str(i),tab==i,21)
 	if tab==0:
 		h.txt("Equipamento do mundo aberto    •    "+M.WEAPONS[int(a.weapon)],x+30,y+115,23,h.JADE)
+		preview(h,o,Rect2(x+708,y+103,267,310))
 		for i in 12:
-			var r=Rect2(x+30+i%4*241,y+138+i/4*82,229,70)
+			var r=Rect2(x+30+i%3*222,y+136+i/3*68,211,59)
 			h.button(r,M.WEAPONS[i],"blade/weapon_"+str(i),pick==i,19)
-			if i==a.weapon:h.diamond(r.position+Vector2(15,35),6,h.JADE,true)
+			if i==a.weapon:h.diamond(r.position+Vector2(12,30),6,h.JADE,true)
 		h.txt(M.FORM[pick]+"    •    domínio %d / 50"%a.mastery[pick],x+32,y+435,29,h.GOLD)
 		h.txt("Dano base %d    •    Alcance %.1f    •    Intervalo %.2f s"%[M.POWER[pick],M.RANGE[pick],M.DELAY[pick]],x+32,y+478,21,h.CREAM)
 		h.txt("Cada 10 vitórias com a arma dão +1 de dano.",x+32,y+554,19,h.JADE)
@@ -61,8 +64,14 @@ func panel(h,o,x,y):
 		h.button(Rect2(x+30,y+101,70,56),"‹","blade/school_0")
 		h.button(Rect2(x+456,y+101,70,56),"›","blade/school_1")
 		h.txt("Escola "+M.SCHOOLS[school],x+276,y+139,24,Color(M.TINT[school]),true)
+		var trunk=Vector2(x+278,y+158)
+		var tint=Color(M.TINT[school]) if unlocked else h.FAINT
+		h.draw_line(trunk,trunk+Vector2(0,299),tint,2.)
 		for i in 10:
-			h.button(Rect2(x+30+i%2*255,y+175+i/2*64,241,54),M.SIGNS[i],"blade/tech_"+str(i),k==i,20)
+			var node=trunk+Vector2(0,44+i/2*64)
+			h.draw_line(node,node+Vector2(-40 if i%2==0 else 40,0),tint,2.)
+			h.diamond(node,6,tint,true)
+			h.button(Rect2(x+30+i%2*280,y+175+i/2*64,216,54),M.SIGNS[i],"blade/tech_"+str(i),k==i,20)
 		var left=x+556
 		h.txt(M.title(id),left,y+131,26,h.GOLD)
 		h.txt("%s   •   %d energia   •   %d s"%[M.TYPE[k],M.COST[k],M.CD[k]],left,y+175,18,h.JADE)
@@ -84,7 +93,9 @@ func panel(h,o,x,y):
 			var r=Rect2(left+i%2*215,y+388+i/2*63,205,53)
 			if unlocked:h.button(r,str(i+1)+"   "+M.SIGNS[cur%10],"blade/bind_"+str(i),cur==id,18)
 			else:h.box(r,INK,EDGE)
-		h.txt("Escola %d/10     •     Técnica %d/100     •     Energia de combate separada do Qi de cultivo"%[school+1,id+1],x+30,y+568,19,h.FAINT)
+		if o.zone==0 and o.site<0 and o.hero.has("living") and o.compass.book.stage(o.hero)==2:
+			h.button(Rect2(x+30,y+524,946,62),"Primeira caça    ›    Viajar para a Floresta Espiritual","trail/go1",true,21)
+		else:h.txt("Escola %d/10     •     Técnica %d/100     •     Energia de combate separada do Qi de cultivo"%[school+1,id+1],x+30,y+568,19,h.FAINT)
 	else:
 		for i in 8:
 			var line=["Segure Golpear para encadear cinco ataques. O quinto varia com a arma.","Mova-se de lado e ataque para varrer. Avance para ganhar dano.","Recue e golpeie para projetar. Pule e ataque no ar para continuar o combo.","Segure Potência e solte após a barra dourar. Abaixo de 20% de vida, execute.","Defenda pouco antes do impacto para aparar. Golpeie para contra-atacar.","Esquivar cancela a carga. Romper a postura aumenta o dano por 2,2 s.","Lança, Pacto, Juízo ou Martelo nos últimos 0,55 s desviam o ataque inimigo.","Fixar mantém o alvo até 11 m. Energia recupera 5 por segundo."][i]
@@ -151,3 +162,36 @@ func draw(h,o):
 			h.draw_arc(center,r,start,start+span/16.+.02,5,Color(hue,(1.-f)*u),2.+u*8.,true)
 	h.draw_arc(dest,14+f*(83 if heavy else 42),0,TAU,40,Color(hue,1.-f),4,true)
 	if d.kind in M.LABEL:h.txt(M.LABEL[d.kind],dest.x,dest.y-108-f*20,21,hue,true)
+
+var viewport
+var model
+func release_preview():
+	if is_instance_valid(viewport):viewport.queue_free()
+	viewport=null
+	model=null
+func preview(h,o,rect):
+	if not is_instance_valid(viewport):
+		viewport=SubViewport.new()
+		viewport.own_world_3d=true
+		viewport.size=Vector2i(336,392)
+		viewport.transparent_bg=true
+		h.add_child(viewport)
+		var camera=Camera3D.new()
+		viewport.add_child(camera)
+		camera.position=Vector3(0,1.45,5.7)
+		camera.look_at(Vector3(0,1.15,0))
+		camera.fov=34
+		var light=DirectionalLight3D.new()
+		viewport.add_child(light)
+		light.rotation_degrees=Vector3(-35,-25,0)
+		light.light_energy=1.5
+		model=preload("res://warrior.gd").new()
+		model.make(viewport,false)
+		var a=o.hero.life.look
+		model.customize(int(a[0]),int(a[1]),int(a[2]),int(a[3]),int(a[4]),int(a[5]))
+	if model.weapon!=pick:model.equip(pick)
+	var time=Time.get_ticks_msec()*.001
+	model.rotation.y=.45+.62*sin(time)
+	model.pose(time,0.,0.,0.,0.)
+	h.box(rect,Color("193d46"),EDGE)
+	h.draw_texture_rect(viewport.get_texture(),rect,false)

@@ -27,6 +27,7 @@ func _ready():
 	var o=g.online
 	assert(o.hero.has("guild"))
 	await shot("bancaF")
+	await click("ui/more")
 	await click("hall/open")
 	await shot("oficiosF")
 	await click("hall/work")

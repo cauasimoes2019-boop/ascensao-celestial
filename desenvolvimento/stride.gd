@@ -81,6 +81,7 @@ func receive(o,row,e):
 	if e[2]<hp:
 		hurt=.36
 		o.g.audio.play("impact")
+		o.g.audio.danger=5.
 	hp=int(e[2])
 	if counter>0 and counter<.35 and (e[3]>1 or e[3]==0) and e[0]>0:enemy_strike=.32
 	counter=e[3]
@@ -96,6 +97,9 @@ func receive(o,row,e):
 		o.compass.flash=.55
 		combo=int(event[2])
 		kind=event[3]
+		o.g.audio.danger=5.
+		if kind=="art":o.g.audio.play("zither",1.6,-4.)
+		else:o.g.audio.play("steel",.72+.06*preload("res://martial.gd").weapon(o.hero),-9.)
 		effect=.23
 		freeze=.092 if kind in ["shatter","clash","execute"] else .065 if kind in ["finish","counter","break"] else .032
 		if kind in ["shatter","execute","break","clash"]:o.g.audio.play("crack")

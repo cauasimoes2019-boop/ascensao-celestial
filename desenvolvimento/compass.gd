@@ -8,6 +8,7 @@ const LINE=Color("416663")
 var hall=preload("res://pavilion.gd").new()
 var news=preload("res://bulletin.gd").new()
 var arsenal=preload('res://arsenal.gd').new()
+var book=preload("res://journal.gd").new()
 var sheet=""
 var hold=-1
 var repeat=0.
@@ -42,6 +43,8 @@ func next_step(o,goal):
 		if X.slide(o.zone,o.site,pos,target).distance_to(target)<.09:return target
 	return goal
 func reset(o):
+	arsenal.release_preview()
+	book.confirm=-1
 	sheet=""
 	hold=-1
 	o.g.stick=Vector2.ZERO
@@ -191,34 +194,8 @@ func modal(h,o,t):
 		h.txt("Caravana em "+A.TITLES[event]+" "+A.NAMES[o.zone]+"   •   "+extra+"   •   %d s"%(A.CYCLE-int(o.field[0])%A.CYCLE),x+34,y+506,21,h.GOLD)
 		h.button(Rect2(x+34,y+529,460,60),"Limpar rota","trail/mark-1",false,20)
 		h.button(Rect2(x+524,y+529,455,60),"Viagem rápida","trail/map",false,20)
-	elif sheet=="map":
-		h.txt("Mapa do mundo",x+34,y+61,34,h.CREAM,false,h.TITLE)
-		h.txt("Viagem rápida   •   Toque no minimapa durante o jogo para traçar rotas",x+34,y+104,20,h.JADE)
-		var counts=[0,0,0,0,0,0,0,0,0,0]
-		for p in o.people:counts[int(p[10])]+=1
-		for i in 10:
-			var left=x+32+i%2*482
-			var top=y+129+i/2*94
-			var active=i==o.zone
-			var sealed=i>0 and (int(t.seals)&(1<<(i-1)))!=0
-			var r=Rect2(left,top,464,82)
-			h.box(r,Color("174744") if active else Color("112e3b"),h.GOLD if i==1 and t.step<=2 else LINE)
-			h.txt(o.REGIONS[i],left+18,top+32,22,h.CREAM)
-			var sub="Zona segura" if not i else Asc.MOBS[i-1]+"  •  "+Asc.STONES[i-1]+("  •  Selo obtido" if sealed else "")
-			h.txt(sub,left+18,top+62,17,h.JADE)
-			h.txt(("Aqui  ·  " if active else "")+str(counts[i]),left+395,top+45,18,h.GOLD,true)
-			h.zones.append([r,"trail/close" if active else "trail/go"+str(i)])
-	elif sheet=="help":
-		h.txt("Primeiros passos",x+34,y+61,34,h.CREAM,false,h.TITLE)
-		var lines=["Arraste o controle esquerdo para andar. Gire a câmera à direita.","Abra o mapa e escolha Floresta Espiritual. O losango indica a fera.","Perto da fera, segure Golpear. Esquive quando o círculo fechar.","Toque em Receber bênção para ganhar +3 de ataque contra feras.","Cultive para ganhar Qi. Quando encher, use Avançar em Cultivo."]
-		for i in 5:
-			h.diamond(Vector2(x+56,y+139+67*i),10,h.JADE if i<t.step else h.GOLD,i<=t.step)
-			h.txt(lines[i],x+85,y+146+67*i,22,h.GOLD if i==t.step else h.CREAM)
-		if o.site>=0 or not o.hero.has("journeys"):h.txt("Segure Potência para romper a guarda. Defenda no impacto e revide.",x+34,y+479,20,h.JADE)
-		if o.site<0 and o.hero.has("journeys"):
-			h.button(Rect2(x+34,y+446,920,55),"Expedições   •   Rotas, descobertas e formações de viagem","trail/places",false,20)
-		h.button(Rect2(x+34,y+519,450,65),"Mostrar objetivos" if t.hidden else "Ocultar objetivos","trail/guide",false,21)
-		h.button(Rect2(x+510,y+519,470,65),"Retomar","trail/close",true,21)
+	elif sheet=="map":book.world(h,o,x,y)
+	elif sheet in ["help","pad","channels","bag"]:book.panel(h,o,x,y)
 	else:
 		if o.hero.has("guild"):h.button(Rect2(x+532,y+22,258,54),"Seitas e ofícios","hall/open",true,20)
 		h.txt("Ações do mundo",x+34,y+61,34,h.CREAM,false,h.TITLE)
@@ -241,12 +218,13 @@ func draw(h,o):
 	var field=o.zone>0 and e.size()>=9
 	if interior:h.button(Rect2(28,22,284,62),"Sair  •  "+X.kind(o.zone,o.site),"trail/return",false,20)
 	else:h.button(Rect2(28,22,284,62),"Mapa  •  "+Trail.STOPS[o.zone],"trail/map",false,21)
-	h.button(Rect2(h.w-452,22,122,62),"Guia","trail/help",false,20)
+	h.button(Rect2(h.w-452,22,122,62),"Diário","trail/help",false,20)
 	h.button(Rect2(h.w-320,22,140,62),"Cultivo","trail/quick",false,20)
 	h.button(Rect2(h.w-170,22,142,62),"Ações","trail/tools",false,20)
-	h.draw_circle(Vector2(172,h.h-153),83,Color("0b2330bb"))
-	h.draw_arc(Vector2(172,h.h-153),82,0,TAU,64,h.GOLD,2.)
-	h.draw_circle(Vector2(172,h.h-153)+o.g.stick*64,30,h.JADE)
+	var pad=book.center(h.h)
+	h.draw_circle(pad,book.radius(),Color("0b2330bb"))
+	h.draw_arc(pad,book.radius(),0,TAU,64,h.GOLD,2.)
+	h.draw_circle(pad+o.g.stick*book.radius()*.78,30,h.JADE)
 	var step=int(t.step)
 	var sealed=field and (int(t.seals)&(1<<(o.zone-1)))!=0
 	var task=["Arraste o controle à esquerda","Mapa  ›  Floresta Espiritual","Vença a fera da Floresta","Receba sua bênção","Encontre o santuário dourado"][step]
@@ -259,6 +237,8 @@ func draw(h,o):
 	if interior:task=objective(o)
 	elif route>=8:task="Rota  ›  "+X.title(o.zone,route-4)
 	elif route>=0 and route<4:task="Rota  ›  "+X.title(o.zone,route)
+	if not field and not interior and route<0 and o.hero.has("living") and book.stage(o.hero)<6:
+		task=book.HINT[book.stage(o.hero)]
 	if o.hero.rest:task="Cultivo  ›  Sair do retiro para agir"
 	var tracking=news.follow>=-1 and o.pulse.size()>0 and (not interior or (o.site==3 and news.follow==-1 and preload("res://living.gd").kind(o.zone,news.epoch)==3))
 	if tracking:
@@ -266,8 +246,9 @@ func draw(h,o):
 	if not t.hidden or o.hero.rest or interior or route>=0 or tracking:
 		var x=h.w*.5-302
 		h.box(Rect2(x,22,452,69),INK,LINE)
-		h.txt(X.title(o.zone,o.site) if interior else ("PASSO %d / 4"%(step+1)) if step<4 and route<0 else "EXPLORAÇÃO",x+18,46,15,h.JADE)
-		h.txt(task,x+18,74,20,h.CREAM)
+		h.txt(X.title(o.zone,o.site) if interior else "DIÁRIO   ›   TOQUE PARA ABRIR" if step<4 and route<0 else "EXPLORAÇÃO",x+18,46,15,h.JADE)
+		h.txt(task,x+18,74,19,h.CREAM)
+		h.zones.append([Rect2(x,22,452,69),"trail/help"])
 	if step==3 and not o.hero.rest:h.button(Rect2(h.w*.5-165,108,330,62),"Receber bênção","trail/bless",true,22)
 	if o.hero.rest:return
 	var destination=inside_map(h,o) if interior else radar(h,o)
@@ -288,17 +269,22 @@ func draw(h,o):
 			if not o.zone:h.button(Rect2(h.w-338,h.h-194,306,70),"Expedições","trail/places",false,22)
 		if o.flying and not field:h.button(Rect2(h.w-338,h.h-194,306,70),"Pousar","trail/fly",false,22)
 	if tracking:destination=news.goal(o,news.follow)
-	if o.pulse.size() and not o.flying and (not interior or (o.site==3 and preload("res://living.gd").kind(o.zone,news.epoch)==3)):
-		h.button(Rect2(278,h.h-167,136,62),"Mundo","pulse/open",tracking,19)
-	if o.hero.has("guild") and not o.flying:
-		h.button(Rect2(278,h.h-240,136,62),"Pavilhão","hall/open",false,18)
-	if o.hero.has("circle"):
+	if not o.flying:
+		h.button(Rect2(278,h.h-167,136,62),"Fechar" if book.expanded else "Atalhos","ui/more",book.expanded,18)
+	if (book.expanded or tracking) and o.pulse.size() and not o.flying and (not interior or (o.site==3 and preload("res://living.gd").kind(o.zone,news.epoch)==3)):
+		h.button(Rect2(278,h.h-240,136,62),"Mundo","pulse/open",tracking,19)
+	if book.expanded and o.hero.has("guild") and not o.flying:
+		h.button(Rect2(425,h.h-240,136,62),"Pavilhão","hall/open",false,18)
+	if o.hero.has("circle") and (book.expanded or o.company.state.inv.size()>0):
 		var pending=o.company.state.inv.size()>0
-		h.button(Rect2(278,h.h-313,136,62),"Convite!" if pending else "Social","socialg/open",pending,18)
+		h.button(Rect2(425,h.h-167,136,62),"Convite!" if pending else "Social","socialg/open",pending,18)
 	arsenal.draw(h,o)
 	if not field:
 		if tracking or interior or route>=0:arrow_to(h,o,next_step(o,destination))
 		if interior:return
+		if o.hero.has("living") and book.stage(o.hero)<3 and not t.hidden and not o.flying:
+			h.button(Rect2(h.w-338,h.h-107,306,76),["Colher ervas","Encontrar Lian","Descobrir minha raiz"][book.stage(o.hero)],["trail/gather","ui/lian","trail/help"][book.stage(o.hero)],true,22)
+			return
 		h.button(Rect2(h.w-338,h.h-107,306,76),"Ir à Floresta" if step<3 else "Explorar regiões","trail/go1" if step<3 else "trail/map",true,23)
 		return
 	var d=o.drive
@@ -369,10 +355,13 @@ func arrow_to(h,o,goal):
 		var dir=delta.normalized()
 		h.draw_colored_polygon(PackedVector2Array([tip+dir*17,tip-dir*10+dir.orthogonal()*11,tip-dir*5,tip-dir*10-dir.orthogonal()*11]),Color("68e3ec") if goal==Trail.SPRING else h.GOLD)
 func radar(h,o):
-	var origin=Vector2(141,330 if o.zone else 176)
-	var factor=1.57
-	var rect=Rect2(origin-Vector2(113,72),Vector2(226,182))
-	h.box(rect,INK,LINE)
+	var origin=Vector2(139,343 if o.zone else 185)
+	var factor=1.27
+	var rect=Rect2(origin-Vector2(86,86),Vector2(172,172))
+	h.draw_circle(origin,86,INK)
+	h.draw_arc(origin,86,0,TAU,72,h.GOLD,2.)
+	h.draw_arc(origin,48,0,TAU,48,LINE,1.)
+	h.txt("N",origin.x,origin.y-64,14,h.GOLD,true)
 	h.zones.append([rect,"trail/atlas"])
 	var dest=A.C
 	if o.field.size()<2:return dest
@@ -424,7 +413,7 @@ func radar(h,o):
 			for j in range(1,cached_path.size()):h.draw_line(origin+cached_path[j-1]*factor,origin+cached_path[j]*factor,h.GOLD,1.5)
 		title+="  ·  %d m"%roundi(pos.distance_to(dest)*.8)
 	else:title+="  ·  %d/%d  ›"%[count,17 if o.hero.has("journeys") else 4]
-	h.txt(title,origin.x,origin.y+97,19,h.GOLD,true)
+	h.txt(title,origin.x,origin.y+107,17,h.GOLD,true)
 	return dest
 
 func objective(o):

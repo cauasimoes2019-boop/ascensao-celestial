@@ -27,6 +27,7 @@ func _ready():
 	var o=g.online
 	assert(o.hero.has("living") and o.province.cast.size()==9)
 	await shot("ruasE")
+	await click("ui/more")
 	await click("pulse/open")
 	await shot("mundoE")
 	await click("pulse/pick0")

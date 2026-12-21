@@ -199,7 +199,7 @@ func _process(dt):
 		return
 	if ws.get_ready_state()!=WebSocketPeer.STATE_OPEN: return
 	if not logged:
-		send({"t":"auth","v":VERSION,"build":1307,"ticket":ticket,"recover":recovery})
+		send({"t":"auth","v":VERSION,"build":1308,"ticket":ticket,"recover":recovery})
 		logged=true
 	while ws.get_available_packet_count()>0:
 		clock=0
@@ -280,6 +280,7 @@ func _process(dt):
 			"hero":
 				if hero.has("spirit") and m.data.has("spirit") and m.data.level>hero.level:
 					g.gate.sanctum.ignite(g,m.data)
+					g.audio.play("awaken")
 				hero=m.data
 				if hero.has("alias"):name_tag=hero.alias
 				if hero.has("life"):
@@ -498,6 +499,7 @@ func roam_panel(h):
 var shop=false
 var offer_id=""
 func clear_world():
+	compass.arsenal.release_preview()
 	if is_instance_valid(province):province.queue_free()
 	province=null
 	compass.route=-1
