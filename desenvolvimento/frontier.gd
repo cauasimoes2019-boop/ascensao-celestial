@@ -3,6 +3,7 @@ const M=preload("res://martial.gd")
 const X=preload("res://expedition.gd")
 const Atlas=preload("res://continent.gd")
 const R=preload("res://rhythm.gd")
+const LIFE=preload("res://guilds.gd")
 const L=preload("res://living.gd")
 var areas={}
 func behaviour(z,a,now,dt,target,closest):
@@ -122,6 +123,7 @@ func act(c,op,clients,now):
 		c.chain=now+1.8
 		damage=10+c.combo*2+int(op=="bolt")*6
 	damage+=c.hero.level/3+c.hero.forge
+	if c.get("guilds",false) and c.hero.guild.buff>int(Time.get_unix_time_from_system()):damage+=3+LIFE.level(c.hero.guild,3)
 	if c.hero.get("trail",{}).get("blessing",false):damage+=3
 	damage+=preload("res://ascension.gd").stats(c.hero)[0]
 	if c.zone>1+c.hero.level/9:damage=maxi(2,damage/2)

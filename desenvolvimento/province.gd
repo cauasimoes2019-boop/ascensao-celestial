@@ -130,6 +130,7 @@ func make(g,zone):
 		mantle_mesh=climate.pieces["Mantle"]
 		if z in [2,9]:forest(g.path.data.low)
 	outposts.build(self)
+	market_stall()
 	geo.build(self).material_override=sc.rocks
 	geo=null
 	for i in (5 if z else 0):
@@ -185,6 +186,11 @@ func make(g,zone):
 		var x=(j-4)*.16
 		wagon.tile(Vector3(x,1.7-.76*x*x,0),.17,.07,1.91,"c24832" if j%2 else "f1c477")
 	cart=wagon.build(self)
+	for j in 2:
+		var wagon_copy=cart.duplicate()
+		add_child(wagon_copy)
+		wagon_copy.hide()
+		caravan.append(wagon_copy)
 	cart.set_meta("obstacle","Cart")
 func lamp(p):
 	geo.post(p,1.42,.064,.047,"643334",5)
@@ -299,6 +305,7 @@ func tick(o):
 	beacon.position=R.world(A.C+A.SITES[A.event(z,int(o.field[0]/A.CYCLE))])
 	beacon.rotation.y=t
 	cart.position=beacon.position+Vector3(-1.85,0,0)
+	delivery(o,n)
 	for i in mobs.size():
 		if o.field.size()<7:break
 		var mob=mobs[i]
@@ -366,3 +373,55 @@ func show_event(k,t):
 	omen.visible=signal_ring.visible
 	if k in [7,8,10]:omen.rotation.y=t*.61
 	if k==7:omen.scale.y=1.+.2*sin(t*15.)
+
+var caravan=[]
+func delivery(o,n):
+	var cargo=o.hero.get("guild",{}).get("cargo",[])
+	for j in caravan.size():
+		var wagon=caravan[j]
+		wagon.hide()
+		if cargo.size()!=4:continue
+		var left=cargo[1]-n.clock
+		if (z!=cargo[3] or left<23.) and (z!=cargo[0] or left>22.):continue
+		var line=n.town.route(z,1)
+		var end=line.size()-1
+		var outbound=z==cargo[3]
+		var progress=(45.-left)/22. if outbound else left/22.
+		var cursor=clampf(progress*end+(1 if not outbound else -1)*j*3.,0.,end)
+		var k=mini(end-1,int(cursor))
+		var pt=line[k].lerp(line[k+1],cursor-k)
+		var dir=(line[k+1]-line[k]).normalized()*(1 if outbound else -1)
+		wagon.position=R.world(A.C+pt+Vector2(0,1.7+j*.18))
+		wagon.position.y=height_at(wagon.position)
+		wagon.rotation.y=atan2(dir.x,dir.y)
+		wagon.visible=j==0 or (cursor>0. and cursor<end)
+func market_stall():
+	var b=Geo.new()
+	var accent=["b63040","238270","2a6898","b64b31","6f468b","8d3236","cc652b","8d4b26","337f9c","495996"][z]
+	for x in [-1.,1.]:
+		for d in [-.45,.45]:
+			b.beam(Vector3(x,0,d),Vector3(x,1.88,d),.05,.045,"723e2c")
+			b.post(Vector3(x,1.68,d),.11,.075,.075,"efca77")
+	b.tile(Vector3(0,.34,.06),2.1,.65,.91,"7e4934")
+	b.tile(Vector3(0,.68,.06),2.23,.09,1.03,"ce9051")
+	for j in 9:
+		var x=(j-4)*.26
+		var hue=accent if j%2==0 else "ffe4a5"
+		b.tile(Vector3(x,1.88,0),.261,.09,1.32,hue)
+		b.tile(Vector3(x,1.74,.63),.26,.23,.05,hue)
+		b.rock(Vector3(x,.82,.23),Vector3(.098,.11,.1),["73ce83","ffc159","ed6546"][j%3])
+	for x in [-.71,.71]:
+		b.post(Vector3(x,.72,-.15),.27,.17,.11,"5cc1ba")
+		b.post(Vector3(x,1.,-.15),.08,.09,.09,"e7c482")
+	var model=b.build(self)
+	model.position=R.world(preload("res://guilds.gd").STALL)+Vector3(-.96,0,-.52)
+	model.position.y=height_at(model.position)
+	model.rotation.y=.96
+	var tag=Label3D.new()
+	tag.text="Loja  ·  Pavilhão"
+	tag.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+	tag.modulate=Color("ffda85")
+	tag.position.y=2.22
+	tag.pixel_size=.006
+	tag.font_size=39
+	model.add_child(tag)

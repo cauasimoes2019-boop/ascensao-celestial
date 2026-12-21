@@ -22,11 +22,13 @@ static func weapon(p):
 	return int(p.martial.weapon) if p.has("martial") else int(p.weapon)
 static func title(id):
 	return SIGNS[id%10]+" "+SCHOOLS[int(id)/10]
+static func unlocked(p,id):
+	return int(p.level)/9>=int(id)/10 or int(id) in p.get("guild",{}).get("arts",[])
 static func equip(p,op,id,slot):
 	if op=="arm" and id>=0 and id<12:
 		p.martial.weapon=id
 		return true
-	if op!="bind" or id<0 or id>=100 or slot<0 or slot>=4 or int(p.level)/9<id/10:return false
+	if op!="bind" or id<0 or id>=100 or slot<0 or slot>=4 or not unlocked(p,id):return false
 	var old=p.martial.slots.find(id)
 	if old>=0:p.martial.slots[old]=p.martial.slots[slot]
 	p.martial.slots[slot]=id
@@ -47,7 +49,7 @@ static func cast(c,a,clients,slot,now):
 	var k=id%10
 	var school=id/10
 	var pool=energy(c,now)
-	if school>int(c.hero.level)/9 or pool<COST[k] or ready(c,id,now)>0:return 0
+	if not unlocked(c.hero,id) or pool<COST[k] or ready(c,id,now)>0:return 0
 	var pos=Vector2(c.x,c.y)
 	var dir=pos.direction_to(a.pos)
 	var dist=pos.distance_to(a.pos)
@@ -62,6 +64,7 @@ static func cast(c,a,clients,slot,now):
 	if not c.has("recover"):c.recover={}
 	c.recover[id]=now+CD[k]
 	c.force_left=pool-COST[k]+(8 if school==0 else 0)
+	if id in c.hero.get("guild",{}).get("arts",[]):c.force_left+=4
 	c.spent=now
 	c.art_id=id
 	c.combo=0

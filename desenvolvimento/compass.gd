@@ -5,6 +5,7 @@ const Trail=preload("res://trail.gd")
 const Asc=preload("res://ascension.gd")
 const INK=Color("081c2bf2")
 const LINE=Color("416663")
+var hall=preload("res://pavilion.gd").new()
 var news=preload("res://bulletin.gd").new()
 var arsenal=preload('res://arsenal.gd').new()
 var sheet=""
@@ -119,6 +120,9 @@ func modal(h,o,t):
 	h.box(Rect2(0,0,h.w,h.h),Color("030e18c9"))
 	h.box(Rect2(x,y,1012,616),INK,LINE,18)
 	h.button(Rect2(x+811,y+22,171,54),"Voltar","trail/close",false,20)
+	if sheet=="hall":
+		hall.panel(h,o,x,y)
+		return
 	if sheet=="news":
 		news.panel(h,o,x,y)
 		return
@@ -213,6 +217,7 @@ func modal(h,o,t):
 		h.button(Rect2(x+34,y+519,450,65),"Mostrar objetivos" if t.hidden else "Ocultar objetivos","trail/guide",false,21)
 		h.button(Rect2(x+510,y+519,470,65),"Retomar","trail/close",true,21)
 	else:
+		if o.hero.has("guild"):h.button(Rect2(x+532,y+22,258,54),"Seitas e ofícios","hall/open",true,20)
 		h.txt("Ações do mundo",x+34,y+61,34,h.CREAM,false,h.TITLE)
 		var labels=["Personagem","Grupo e chat","Arena e conta","Colher","Curar grupo","Pousar" if o.flying else "Voar • reino 2","Marcar fera","Marcar santuário","Marcar fonte","Pular","Guia","Mapa"]
 		var ops=["menu","chat","lobby","gather","heal","fly","pin_boss","pin_seal","pin_water","jump","help","map"]
@@ -282,6 +287,8 @@ func draw(h,o):
 	if tracking:destination=news.goal(o,news.follow)
 	if o.pulse.size() and not o.flying and (not interior or (o.site==3 and preload("res://living.gd").kind(o.zone,news.epoch)==3)):
 		h.button(Rect2(278,h.h-167,136,62),"Mundo","pulse/open",tracking,19)
+	if o.hero.has("guild") and not o.flying:
+		h.button(Rect2(278,h.h-240,136,62),"Pavilhão","hall/open",false,18)
 	arsenal.draw(h,o)
 	if not field:
 		if tracking or interior or route>=0:arrow_to(h,o,next_step(o,destination))

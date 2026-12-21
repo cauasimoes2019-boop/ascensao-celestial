@@ -34,6 +34,11 @@ static func post(p,i,price,buying):
 		change(p,i,-1)
 	p.listing={"token":Crypto.new().generate_random_bytes(12).hex_encode(),"item":i,"price":price,"buy":buying}
 	return true
+static func counter(p,ad,price):
+	if ad.is_empty() or ad.has("reply") or price==ad.price:return false
+	if not post(p,ad.item,price,not ad.buy):return false
+	p.listing.reply=ad.token
+	return true
 static func cancel(p):
 	if not p.has("listing"):return false
 	var ad=p.listing
@@ -44,6 +49,11 @@ static func cancel(p):
 static func exchange(owner,taker,token):
 	if not owner.has("listing") or owner.listing.token!=token:return false
 	var ad=owner.listing
+	if ad.has("reply"):
+		var initial=taker.get("listing",{})
+		if initial.get("token")!=ad.reply or initial.buy==ad.buy or initial.item!=ad.item:return false
+		# Release only the matching reservation in the working copy.
+		cancel(taker)
 	var buyer=owner if ad.buy else taker
 	var seller=taker if ad.buy else owner
 	if ad.buy:

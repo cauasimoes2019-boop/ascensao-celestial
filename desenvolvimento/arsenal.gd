@@ -57,7 +57,7 @@ func panel(h,o,x,y):
 	elif tab==1:
 		var id=school*10+selected
 		var k=selected
-		var unlocked=int(o.hero.level)/9>=school
+		var unlocked=M.unlocked(o.hero,id)
 		h.button(Rect2(x+30,y+101,70,56),"‹","blade/school_0")
 		h.button(Rect2(x+456,y+101,70,56),"›","blade/school_1")
 		h.txt("Escola "+M.SCHOOLS[school],x+276,y+139,24,Color(M.TINT[school]),true)

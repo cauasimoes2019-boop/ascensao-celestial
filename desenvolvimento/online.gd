@@ -112,6 +112,7 @@ func stop():
 	linked=false
 	account.clear()
 	g.gate.order={}
+	compass.hall=preload("res://pavilion.gd").new()
 	g.gate.offers=[]
 	compass.sheet=""
 	compass.hold=-1
@@ -162,7 +163,7 @@ func _process(dt):
 		return
 	if ws.get_ready_state()!=WebSocketPeer.STATE_OPEN: return
 	if not logged:
-		send({"t":"auth","v":VERSION,"build":1305,"ticket":ticket,"recover":recovery})
+		send({"t":"auth","v":VERSION,"build":1306,"ticket":ticket,"recover":recovery})
 		logged=true
 	while ws.get_available_packet_count()>0:
 		clock=0
@@ -221,7 +222,14 @@ func _process(dt):
 			"relics":
 				g.gate.ads=m.rows
 				g.gate.cursor=0
+			"guild":
+				compass.hall.school=int(m.school)
+				compass.hall.board=m.board
+				compass.hall.position=int(m.position)
 			"market":
+				if compass.sheet=="hall" and m.item==compass.hall.pick[3]:
+					compass.hall.rows=m.rows
+					compass.hall.cursor=0
 				if g.gate.page==17 and m.item==g.gate.pick:
 					g.gate.offers=m.rows
 					g.gate.offer=0

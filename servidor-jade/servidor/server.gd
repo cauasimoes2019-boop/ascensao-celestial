@@ -102,7 +102,8 @@ func handle(c,m):
 		if sessions.has(key) or (not profiles.has_section(key) and profiles.get_sections().size()>=1500):
 			c.ws.close(1008)
 			return
-		c.living=m.get("build")==1305. and m.v==800.
+		c.guilds=m.get("build")==1306. and m.v==800.
+		c.living=c.guilds or (m.get("build")==1305. and m.v==800.)
 		c.duelist=c.living or (m.get("build")==1304. and m.v==800.)
 		c.deep=c.duelist or (m.get("build")==1303. and m.v==800.)
 		c.explore=c.deep or (m.get("build")==1302. and m.v==800.)
@@ -408,6 +409,7 @@ func login(c):
 		if c.deep:Spirit.init(p)
 		if c.duelist:M.init(p)
 		if c.living:L.init(p)
+		if c.guilds:G.init(p)
 	if not p.has("sales"):p.sales=[]
 	if not p.has("offer"):p.offer=""
 	if not p.has("mining"):p.mining=0
@@ -458,6 +460,44 @@ func companion(p):
 	return [k,a[1]/10,a[2],p.get("mount",false)]
 const L=preload("res://living.gd")
 var village=L.new()
+const G=preload("res://guilds.gd")
+func guild_action(c,m):
+	if not c.get("guilds",false) or c.hero.rest or c.get("health",100)<=0 or c.get("fly",false):return
+	var tick=Time.get_ticks_msec()
+	var op=m.get("action")
+	var timer="board_due" if op=="board" else "guild_due"
+	if tick<c.get(timer,0):return
+	c[timer]=tick+100 if op=="board" else tick+180
+	var index=m.get("i")
+	if not op is String or typeof(index)!=TYPE_FLOAT or not is_finite(index) or index<0 or index>=9 or floor(index)!=index:return
+	var i=int(index)
+	var now=int(Time.get_unix_time_from_system())
+	var epoch=now/G.CYCLE
+	if op=="board":
+		if i>=8:return
+		var rows=[]
+		for id in profiles.get_sections():
+			var s=profiles.get_value(id,"hero",{}).get("guild",{})
+			if s.get("school",-1)==i:rows.append([display(id),s.rank,s.merit,id==c.key])
+		rows.sort_custom(func(a,b):return a[1]>b[1] if a[1]!=b[1] else a[2]>b[2] if a[2]!=b[2] else a[0]<b[0])
+		var pos=-1
+		for j in rows.size():
+			if rows[j][3]:pos=j+1
+		if rows.size() and rows[0][1]==8:rows[0][1]=9
+		send(c,{"t":"guild","school":i,"board":rows.slice(0,3),"position":pos})
+		return
+	if m.get("seq")!=c.hero.guild.seq or m.get("zone")!=c.zone or m.get("epoch")!=epoch:
+		send(c,{"t":"notice","msg":"Dados alterados • confira e tente de novo"})
+		return
+	var p=c.hero.duplicate(true)
+	var msg=G.act(c,p,op,i,now,epoch)
+	if msg!="":
+		send(c,{"t":"notice","msg":msg})
+		return
+	if persist(c,p):
+		var note={"enter":"Juramento aceito","learn":"Técnica disponível no Arsenal","rise":"Promoção conquistada","trial":"Prova iniciada","betray":"Arquivos roubados • −8 de fama","leave":"Vínculo encerrado","charm":"Talismã ativo por 60 s","receive":"Carga entregue","collect":"Contrato pago"}.get(op,"Registro atualizado")
+		if op=="work":note=["Elixir preparado",Asc.title(p.asc.bag.back()) if i==1 else "","Formação pronta","Talismãs criados","Vínculo fortalecido","Colheita feita","Mineração concluída","Caravana enviada","Contrato registrado"][i]
+		send(c,{"t":"notice","msg":note})
 func pulse_action(c,m):
 	if not c.living or c.hero.rest or c.get("health",100)<=0 or c.get("fly",false):return
 	var now=Time.get_ticks_msec()
@@ -561,6 +601,9 @@ func social(c,m):
 			Trail.destination(c,c.hero.trail.zone)
 		return
 	if not c.inside:return
+	if op=="guild":
+		guild_action(c,m)
+		return
 	if op=="pulse":
 		pulse_action(c,m)
 		return
@@ -683,6 +726,7 @@ func social(c,m):
 				if orders.member.has(player.key):spoils.dao[spoils.life.journey.focus]+=orders.houses[orders.member[player.key]].build[7]
 				if not spoils.has("asc"):continue
 				var area=frontier.area(frontier.sector(c))
+				if player.get("guilds",false):G.victory(spoils,c.zone,player.site)
 				if player.get("living",false):L.victory(spoils,c.zone,frontier.sector(c),area,int(Time.get_unix_time_from_system())/L.CYCLE)
 				spoils.asc.gems[c.zone-1]+=1+int(area.elite)
 				if area.event==1:spoils.coin+=10
@@ -1001,12 +1045,13 @@ func adventure(game):
 
 const Bazaar=preload("res://bazaar.gd")
 func bazaar(c,m):
-	if Time.get_ticks_msec()<c.get("next_market",0):return
-	c.next_market=Time.get_ticks_msec()+400
 	var op=m.get("op","")
+	var timer="view_market" if op=="view" else "next_market"
+	if Time.get_ticks_msec()<c.get(timer,0):return
+	c[timer]=Time.get_ticks_msec()+(100 if op=="view" else 400)
 	var item=m.get("i",0.)
 	var cost=m.get("price",2.)
-	if typeof(item)!=TYPE_FLOAT or typeof(cost)!=TYPE_FLOAT or not is_finite(item) or not is_finite(cost) or item<0 or item>=9 or cost<2 or cost>10000:return
+	if typeof(item)!=TYPE_FLOAT or typeof(cost)!=TYPE_FLOAT or not is_finite(item) or not is_finite(cost) or item!=floor(item) or cost!=floor(cost) or item<0 or item>=9 or cost<2 or cost>10000:return
 	var p=c.hero.duplicate(true)
 	var ok=false
 	var other=""
@@ -1014,11 +1059,20 @@ func bazaar(c,m):
 	match op:
 		"sell","buy":ok=Bazaar.post(p,int(item),int(cost),op=="buy")
 		"cancel":ok=Bazaar.cancel(p)
+		"counter":
+			if not c.get("guilds",false):return
+			for id in profiles.get_sections():
+				if id==c.key:continue
+				var ad=profiles.get_value(id,"hero",{}).get("listing",{})
+				if ad.has("token") and ad.token==m.get("token") and ad.item==item:
+					ok=Bazaar.counter(p,ad,int(cost))
+					break
 		"accept":
 			for id in profiles.get_sections():
 				if id==c.key:continue
 				old=profiles.get_value(id,"hero",{})
-				if not old.has("listing") or old.listing.token!=m.get("token"):continue
+				if not old.has("listing") or old.listing.token!=m.get("token") or old.listing.item!=item:continue
+				if old.listing.has("reply") and not c.get("guilds",false):continue
 				var pending=old.duplicate(true)
 				ok=Bazaar.exchange(pending,p,m.get("token"))
 				if ok:
@@ -1028,6 +1082,7 @@ func bazaar(c,m):
 		"view":pass
 		_:return
 	if ok:
+		p.life.coin=p.coin
 		if persist(c,p):
 			if other!="":notify_balance(other)
 		elif other!="":profiles.set_value(other,"hero",old)
@@ -1037,8 +1092,11 @@ func bazaar(c,m):
 		if id==c.key:continue
 		var ad=profiles.get_value(id,"hero",{}).get("listing",{})
 		if not ad.is_empty() and ad.item==int(item):
-			rows.append([display(id),ad.price,ad.buy,ad.token])
-			if rows.size()==32:break
+			if ad.has("reply"):
+				if not c.get("guilds",false) or c.hero.get("listing",{}).get("token")!=ad.reply:continue
+				rows.push_front([display(id),ad.price,ad.buy,ad.token,true])
+			elif rows.size()<32:rows.append([display(id),ad.price,ad.buy,ad.token])
+			if rows.size()>32:rows.resize(32)
 	send(c,{"t":"market","rows":rows,"item":item})
 
 const Identity=preload("res://identity.gd")
