@@ -53,7 +53,7 @@ func poll():
 		probe=null
 func title(h,x,y):
 	h.txt("Ascensão Celestial",x,y+160,52,h.CREAM,false,h.TITLE)
-	h.txt("E R A   D A   A S C E N S Ã O    •    0.13.0-F",x+3,y+206,17,h.GOLD)
+	h.txt("E R A   D A   A S C E N S Ã O    •    0.13.0-G",x+3,y+206,17,h.GOLD)
 	h.button(Rect2(x,y+258,502,84),"Jogar online","gate/plaza",true,30)
 	h.pair(x,y+357,"Cultivo","gate/life","Conta","gate/account")
 	h.pair(x,y+435,"Configurações","go/settings","Atualizações","updates",false)

@@ -81,7 +81,25 @@ func bind(owner):
 	cfg.load("user://portal.cfg")
 	endpoint=cfg.get_value("remote","url",PUBLIC_URL)
 	if endpoint=="" or endpoint.begins_with("ws://"):endpoint=PUBLIC_URL
+var company=preload("res://company.gd").new()
+var retries=0
+var retry_in=-1.
+func reconnect():
+	var n=retries+1
+	var dest=endpoint
+	stop()
+	g.change("online")
+	g.gate.destination="plaza"
+	endpoint=dest
+	if n>5:
+		g.gate.destination=""
+		status="Reconexão interrompida. Tente novamente."
+		return
+	retries=n
+	retry_in=minf(8.,pow(2.,n-1))
+	status="Reconectando ao mundo   •   %d / 5"%n
 func connect_server(url,restore=""):
+	if retries>0:g.gate.destination=""
 	stop()
 	if not url.begins_with("wss://") and not (OS.has_feature("editor") and url.begins_with("ws://127.0.0.1:")):
 		status="Use o endereço wss:// do servidor."
@@ -106,6 +124,9 @@ func connect_server(url,restore=""):
 	status="Conectando… O servidor pode levar até 1 min." if active else "Endereço indisponível"
 	clock=0
 func stop():
+	company=preload("res://company.gd").new()
+	retries=0
+	retry_in=-1.
 	if active: ws.close()
 	active=false
 	api=""
@@ -152,10 +173,25 @@ func enqueue(mode,code=""):
 	status="Procurando rival…" if code=="" else "Aguardando na sala "+code
 	if mode=="raid": status="Aguardando aliado para enfrentar a fera…"
 func _process(dt):
+	if retry_in>=0.:
+		if g.scene!="online":
+			stop()
+			return
+		retry_in-=dt
+		if retry_in<=0.:
+			var n=retries
+			connect_server(endpoint)
+			g.gate.destination="plaza"
+			retries=n
+			if not active:reconnect()
+		return
 	if not active: return
 	ws.poll()
 	clock+=dt
 	if ws.get_ready_state()==WebSocketPeer.STATE_CLOSED or clock>(15 if name_tag!="" else 60):
+		if (g.scene=="plaza" or retries>0) and (ws.get_ready_state()!=WebSocketPeer.STATE_CLOSED or ws.get_close_code() not in [1008,1011]):
+			reconnect()
+			return
 		stop()
 		g.menu()
 		g.change("online")
@@ -163,7 +199,7 @@ func _process(dt):
 		return
 	if ws.get_ready_state()!=WebSocketPeer.STATE_OPEN: return
 	if not logged:
-		send({"t":"auth","v":VERSION,"build":1306,"ticket":ticket,"recover":recovery})
+		send({"t":"auth","v":VERSION,"build":1307,"ticket":ticket,"recover":recovery})
 		logged=true
 	while ws.get_available_packet_count()>0:
 		clock=0
@@ -222,6 +258,10 @@ func _process(dt):
 			"relics":
 				g.gate.ads=m.rows
 				g.gate.cursor=0
+			"circle":company.state=m
+			"inspect":
+				if m.id==company.selected:company.info=m.info
+			"ledger":company.ledger=m
 			"guild":
 				compass.hall.school=int(m.school)
 				compass.hall.board=m.board
@@ -254,6 +294,7 @@ func _process(dt):
 				account.note=m.get("msg","")
 				linked=m.get("linked",linked)
 			"hi":
+				retries=0
 				api=m.get("api","") if endpoint==PUBLIC_URL else ""
 				linked=m.get("linked",false)
 				name_tag=m.name
@@ -335,6 +376,11 @@ func social(op,field):
 		social("leave",field)
 		g.change("life")
 		return
+	if hero.has("circle") and op in ["group","friend","wild","challenge"]:
+		roam=true
+		company.action(self,"open")
+		if selected>0:company.action(self,"who"+str(selected))
+		return
 	if op=="mute":
 		muted=not muted
 		messages.clear()
@@ -352,6 +398,8 @@ func social(op,field):
 		selected=int(op.substr(6))
 		return
 	if op=="enter":
+		company.state.group=[]
+		company.state.inv=[]
 		g.change("plaza")
 		roam=true
 		turn=0.
@@ -395,8 +443,8 @@ func plaza(h,field):
 			if a[12]<0:desc="Procurado • recompensa de 3 pedras"
 	h.txt(desc,x+20,y+481,20,h.JADE)
 	for i in 4:h.button(Rect2(x+20+i*135,y+504,124,58),["←","↑","↓","→"][i],"social/"+["left","up","down","right"][i])
-	h.button(Rect2(x+20,y+577,255,54),"Entrar / sair do grupo","social/group",false,19)
-	h.button(Rect2(x+285,y+577,270,54),"Alternar amizade","social/friend",false,19)
+	h.button(Rect2(x+20,y+577,255,54),"Social e grupos","social/group",false,19)
+	h.button(Rect2(x+285,y+577,270,54),"Ver perfil","social/friend",false,19)
 	h.button(Rect2(x+592,y+12,227,56),"Conversas" if shop else "Mercado","social/shop",false,19)
 	h.button(Rect2(x+828,y+12,119,56),"Explorar","social/roam",true,18)
 	field.visible=not shop
@@ -519,7 +567,7 @@ func world(dt):
 	for row in people:
 		if row.size()>10 and row[10]!=zone:continue
 		var id=int(row[0])
-		if seen.size()>=12 and id!=local_id:continue
+		if seen.size()>=16 and id!=local_id:continue
 		seen[id]=true
 		var pos=Vector3((row[2]-5.5)*.78,row[14] if row.size()>14 else 0.,(row[3]-3.5)*.82)
 		var alt=pos.y
@@ -527,6 +575,19 @@ func world(dt):
 		if not avatars.has(id):
 			var actor=preload("res://warrior.gd").new()
 			actor.make(g,false)
+			if id!=local_id:
+				var nameplate=Label3D.new()
+				nameplate.name="CompanionTag"
+				nameplate.position.y=3.62
+				nameplate.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+				nameplate.font_size=38
+				nameplate.outline_size=10
+				nameplate.pixel_size=.007
+				actor.add_child(nameplate)
+				var sigil=preload("res://shapes.gd").new()
+				sigil.ring(Vector3.UP*.08,1.24,.09,"ffea92",32)
+				sigil.ring(Vector3.UP*.1,1.62,.045,"68ffdf",24)
+				sigil.build(actor).name="OtherCast"
 			actor.customize(id%2,id%3,id%4,int(row[5]),id%4,0)
 			if row.size()>13 and row[13].size()==6:
 				var look=row[13]
@@ -545,6 +606,14 @@ func world(dt):
 			actor.scale=Vector3.ONE*.62
 			avatars[id]=actor
 		var a=avatars[id]
+		if id!=local_id and a.has_node("CompanionTag") and row.size()>28:
+			var tag=a.get_node("CompanionTag")
+			var spell=row[20]=="art" and row[18]>0 and row[27]>=0
+			tag.text=row[1]+"  ·  "+(M.title(int(row[27])) if spell else "Nv. %d"%row[4])
+			tag.modulate=Color("ffac89") if row[11] else Color("7bfad4") if company.state.group.any(func(member):return member[0]==id) else Color("e2efff")
+			var glyph=a.get_node("OtherCast")
+			glyph.visible=spell
+			if spell:glyph.scale=Vector3.ONE*(1.5-row[18]*2.)
 		if row.size()>28:
 			if row[28]>0 and not a.has_node("Wolf"):
 				var wolf=preload("res://spirits.gd").new()

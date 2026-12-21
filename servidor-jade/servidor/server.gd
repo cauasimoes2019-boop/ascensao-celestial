@@ -99,10 +99,14 @@ func handle(c,m):
 				c.ws.close(1008)
 				return
 			key=owner
+		if sessions.has(key) and m.get("build")==1307.:
+			c.ws.close(1013)
+			return
 		if sessions.has(key) or (not profiles.has_section(key) and profiles.get_sections().size()>=1500):
 			c.ws.close(1008)
 			return
-		c.guilds=m.get("build")==1306. and m.v==800.
+		c.network=m.get("build")==1307. and m.v==800.
+		c.guilds=c.network or (m.get("build")==1306. and m.v==800.)
 		c.living=c.guilds or (m.get("build")==1305. and m.v==800.)
 		c.duelist=c.living or (m.get("build")==1304. and m.v==800.)
 		c.deep=c.duelist or (m.get("build")==1303. and m.v==800.)
@@ -123,6 +127,8 @@ func handle(c,m):
 			c.key=""
 			c.ws.close(1011)
 			return
+		if c.network:social_net.resume(c,clients,int(Time.get_unix_time_from_system()))
+		else:social_net.grace.erase(c.key)
 		c.score=db.get_value(key,"elo",1000)
 		send(c,{"t":"hi","api":api if c.protocol==800 and identity_project!="" else "","linked":profiles.has_section_key(key,"uid"),"score":c.score,"name":display(key),"top":table(),"war":[war.get_value("score","1",0),war.get_value("score","2",0),war.get_value("score","3",0)]})
 	elif m.get("t")=="identity" and c.protocol==800:identify(c,m)
@@ -225,6 +231,7 @@ func handle(c,m):
 	elif m.get("t")=="queue" and not c.play and c.room=="":
 		var kind=m.get("mode")
 		var code=m.get("room","")
+		if c.get("network",false) and c.inside:return
 		if kind not in ["rank","friend","raid","duo","trio"] or not code is String: return
 		if kind=="friend" and (code.length()!=5 or not code.is_valid_int()): return
 		if c.hero.rest>0:
@@ -278,6 +285,7 @@ func _process(dt):
 			if teams.has(c.room):teams[c.room].erase(c)
 			ranked.erase(c)
 			lobby.erase(c.room)
+			social_net.pause(c,int(Time.get_unix_time_from_system()))
 			sessions.erase(c.key)
 			c.ws.close()
 			clients.erase(id)
@@ -319,6 +327,13 @@ func advance(game):
 	if s.clock>=120: s.ended=2
 	game.tick+=1
 	if int(game.tick)%3!=0 and s.ended<0: return
+	if s.ended in [0,1] and game.wild and game.p[0].get("network",false):
+		var a=game.p[0]
+		var b=game.p[1]
+		var attacker=a.hero.duplicate(true)
+		var defender=b.hero.duplicate(true)
+		Net.verdict(attacker,defender,s.ended,int(Time.get_unix_time_from_system()))
+		pair_save(a,b,attacker,defender)
 	var frames=[]
 	for f in s.fighters:
 		var v=f.duplicate()
@@ -329,7 +344,7 @@ func advance(game):
 		if s.ended>=0:
 			c.play=false
 			if game.rated and s.ended==i:award(c,false)
-			if game.wild and s.ended==i:
+			if game.wild and s.ended==i and not c.get("network",false):
 				var prize=c.hero.duplicate(true)
 				if game.p[1-i].hero.karma<0:
 					prize.karma+=1
@@ -385,11 +400,13 @@ func raid_step(game):
 var profiles=ConfigFile.new()
 func persist(c,p):
 	var old=profiles.get_value(c.key,"hero",{})
+	Net.journal(old,p)
 	profiles.set_value(c.key,"hero",p)
 	if profiles.save("user://heroes.next")!=OK or DirAccess.open("user://").rename("heroes.next","heroes.cfg")!=OK:
 		profiles.set_value(c.key,"hero",old)
 		send(c,{"t":"error","msg":"Não foi possível salvar no servidor."})
 		return false
+	vault.dirty=true
 	c.hero=p
 	send(c,{"t":"hero","data":p})
 	return true
@@ -410,6 +427,7 @@ func login(c):
 		if c.duelist:M.init(p)
 		if c.living:L.init(p)
 		if c.guilds:G.init(p)
+		if c.network:Net.init(p)
 	if not p.has("sales"):p.sales=[]
 	if not p.has("offer"):p.offer=""
 	if not p.has("mining"):p.mining=0
@@ -580,6 +598,11 @@ func plaza(dt):
 	var now=Time.get_ticks_msec()/1000.
 	frontier.tick(clients,now)
 	settle()
+	var epoch=int(Time.get_unix_time_from_system())
+	if epoch>=next_sync:
+		next_sync=epoch+1
+		network_sync(epoch)
+		vault.tick(epoch)
 	var slow=now-last_legacy>=.195
 	if slow:last_legacy=now
 	var rows=[]
@@ -588,7 +611,7 @@ func plaza(dt):
 		rows.append([c.id,display(c.key),c.x,c.y,c.hero.level,c.hero.sect,c.team,c.score,c.hero.weapon,c.hero.offer,c.zone,c.wild,c.hero.karma,c.hero.get("life",{}).get("look",[]),c.get("alt",0.),c.get("dash",0.),c.get("fly",false),companion(c.hero),maxf(0.,c.get("anim_until",0.)-now),maxf(0.,c.get("guard_until",0.)-now),c.get("style",""),c.get("health",100),c.get("ack",0),c.get("site",-1),c.get("stage",0),c.get("run",false),M.weapon(c.hero),c.get("art_id",-1),c.get("pack",0)])
 	for c in clients.values():
 		if c.get("inside",false) and not c.play and (slow or c.get("fluid",false)):
-			var visible=rows.filter(func(r):return r[23]==c.get("site",-1) and (r[23]<0 or r[10]==c.zone))
+			var visible=Net.nearby(c,rows) if c.get("network",false) else rows.filter(func(r):return r[23]==c.get("site",-1) and (r[23]<0 or r[10]==c.zone) and (not clients[r[0]].get("network",false) or (r[10]==c.zone and Vector2(c.x,c.y).distance_to(Vector2(r[2],r[3]))<=Net.RANGE)))
 			send(c,{"t":"plaza","pulse":village.frame(c,frontier) if c.get("living",false) else [],"field":frontier.field(c),"encounter":frontier.snap(c,now),"list":visible,"id":c.id,"bid":lot(),"left":seconds_left()})
 func social(c,m):
 	if c.play or c.room!="":return
@@ -601,6 +624,9 @@ func social(c,m):
 			Trail.destination(c,c.hero.trail.zone)
 		return
 	if not c.inside:return
+	if op=="circle":
+		circle_act(c,m)
+		return
 	if op=="guild":
 		guild_action(c,m)
 		return
@@ -641,6 +667,9 @@ func social(c,m):
 		if c.site>=0 and not X.battle(c.zone,c.site) and op in ["strike","bolt","release","guard","windup"]:return
 	var target=clients.get(int(m.to)) if typeof(m.get("to"))==TYPE_FLOAT else null
 	if target!=null and (not target.inside or target.play):target=null
+	if op in ["group","friend","challenge","wild"] and (c.get("network",false) or (target!=null and target.get("network",false))):
+		note(c,"Use o painel Social")
+		return
 	if op in ["buy","offer","friend","mine","bid"]:
 		if Time.get_ticks_msec()<c.next_write:return
 		c.next_write=Time.get_ticks_msec()+150
@@ -708,12 +737,16 @@ func social(c,m):
 		"strike","bolt","heal","release","art":
 			if op=="release" and not c.get("fluid",false):return
 			if c.protocol!=800:return
-			for player in frontier.act(c,op,clients,Time.get_ticks_msec()/1000.):
+			var winners=frontier.act(c,op,clients,Time.get_ticks_msec()/1000.)
+			for player in winners:
 				var spoils=player.hero.duplicate(true)
 				spoils.coin+=5+c.zone*2
 				spoils.ore+=1
 				spoils.dao[spoils.life.journey.focus]+=2
 				spoils.wins+=1
+				if player.get("network",false) and player.team and winners.any(func(ally):return ally.id!=player.id and ally.team==player.team):
+					spoils.circle.partners+=1
+					spoils.spirit.essence+=1
 				if player.get("duelist",false):
 					var weapon=M.weapon(spoils)
 					spoils.martial.mastery[weapon]=mini(50,spoils.martial.mastery[weapon]+1)
@@ -819,7 +852,9 @@ func social(c,m):
 					"Região":
 						if c.zone!=peer.zone:continue
 					"Seita":
-						if not c.hero.sect or peer.hero.sect!=c.hero.sect:continue
+						if orders.member.has(c.key) or orders.member.has(peer.key):
+							if orders.member.get(c.key,"")!=orders.member.get(peer.key,""):continue
+						elif not c.hero.sect or peer.hero.sect!=c.hero.sect:continue
 					"Grupo":
 						if not c.team or c.team!=peer.team:continue
 					"Privado":
@@ -855,6 +890,7 @@ func market(c,target,op,m):
 		seller.sales.push_front("Venda • +3 pedras após taxa")
 		if p.sales.size()>12:p.sales.pop_back()
 		if seller.sales.size()>12:seller.sales.pop_back()
+		Net.journal(target.hero,seller)
 		profiles.set_value(target.key,"hero",seller)
 		if persist(c,p):
 			target.hero=seller
@@ -942,6 +978,7 @@ func place_bid(c,m,epoch=-1):
 		var refund=previous.duplicate(true)
 		refund.coin+=price
 		if refund.has("life"):refund.life.coin=refund.coin
+		Net.journal(previous,refund)
 		profiles.set_value(high,"hero",refund)
 		profiles.set_value(high,"bid",0)
 	var until=deadline if price else int(Time.get_unix_time_from_system())+60
@@ -969,7 +1006,9 @@ func settle():
 	if winner.has("life"):winner.life.ore=winner.ore
 	winner.sales.push_front("Leilão • 5 minérios por %d pedras"%price)
 	if winner.sales.size()>12:winner.sales.pop_back()
+	Net.journal(prev,winner)
 	profiles.set_value(high,"hero",winner)
+	vault.dirty=true
 	profiles.set_value(high,"bid",0)
 	if profiles.save("user://heroes.next")!=OK or DirAccess.open("user://").rename("heroes.next","heroes.cfg")!=OK:
 		profiles.set_value(high,"hero",prev)
@@ -1077,6 +1116,7 @@ func bazaar(c,m):
 				ok=Bazaar.exchange(pending,p,m.get("token"))
 				if ok:
 					other=id
+					Net.journal(old,pending)
 					profiles.set_value(id,"hero",pending)
 				break
 		"view":pass
@@ -1188,6 +1228,7 @@ func relics(c,m):
 			if ad.is_empty() or ad.token!=token:continue
 			var seller=old.duplicate(true)
 			if Asc.exchange(seller,p,token,c.hero.get("alias","")):
+				Net.journal(old,seller)
 				profiles.set_value(key,"hero",seller)
 				if persist(c,p):
 					notify_balance(key)
@@ -1306,3 +1347,183 @@ func explore_action(c,op,m):
 		p.ore+=3
 		p.life.ore=p.ore
 	if persist(c,p):send(c,{"t":"notice","msg":"Expedição completa • +%d pedras"%reward})
+
+const Net=preload("res://fellowship.gd")
+var social_net=Net.new()
+var vault=preload("res://vault.gd").new()
+var next_sync=0
+func note(c,msg):
+	send(c,{"t":"notice","msg":msg})
+func pair_save(a,b,p,q):
+	var old=profiles.get_value(b.key,"hero")
+	Net.journal(old,q)
+	profiles.set_value(b.key,"hero",q)
+	if not persist(a,p):
+		profiles.set_value(b.key,"hero",old)
+		return false
+	b.hero=q
+	send(b,{"t":"hero","data":q})
+	return true
+func network_sync(now):
+	for key in social_net.grace.keys():
+		if social_net.grace[key].expires<=now:social_net.grace.erase(key)
+	for c in clients.values():
+		if not c.get("network",false) or not c.inside or c.play:continue
+		var inv=c.get("inv",{})
+		var incoming=[]
+		if inv.size():
+			var who=clients.get(inv.from)
+			if inv.until<=now or who==null or not who.inside or who.play:c.inv={}
+			else:incoming=[inv.id,display(who.key),inv.kind,inv.until]
+		var group=[]
+		var present={}
+		var links=c.hero.circle
+		for b in clients.values():
+			if not b.get("network",false) or not b.inside or b.play:continue
+			var uid2=b.hero.circle.uid
+			if c.team and c.team==b.team:group.append([b.id,display(b.key),b.zone,b.site,b.get("health",100),b.x,b.y])
+			if links.friends.has(uid2) or links.master==uid2 or links.students.has(uid2):present[uid2]=[b.id,display(b.key),b.zone]
+		if c.wild and not Net.eligible(c,orders.zones,now):c.wild=false
+		if not c.wild or not c.team:c.protect=0
+		send(c,{"t":"circle","protect":c.get("protect",0),"inv":incoming,"group":group,"present":present,"land":Net.territory(c,orders.zones,now),"tag":orders.member.get(c.key,"")})
+func circle_act(c,m):
+	if not c.get("network",false):return
+	var now=int(Time.get_unix_time_from_system())
+	var cmd=m.get("cmd")
+	var tick=Time.get_ticks_msec()
+	if not cmd is String or tick<c.get("circle_due",0):return
+	c.circle_due=tick+100
+	if cmd=="disconnect_link":
+		var link=m.get("uid","")
+		var links=c.hero.circle
+		if not link is String or (link!=links.master and not links.students.has(link) and not links.friends.has(link)) or link=="":return
+		for owner in profiles.get_sections():
+			var old=profiles.get_value(owner,"hero",{})
+			if old.get("circle",{}).get("uid")!=link:continue
+			var left=c.hero.duplicate(true)
+			var right=old.duplicate(true)
+			if not Net.unlink(left,right):return
+			profiles.set_value(owner,"hero",right)
+			if persist(c,left):
+				notify_balance(owner)
+				note(c,"Vínculo encerrado")
+			else:profiles.set_value(owner,"hero",old)
+			return
+		return
+	if cmd=="ledger":
+		if tick<c.get("book_due",0):return
+		c.book_due=tick+1000
+		var top_rows=[]
+		var wanted=[]
+		for id in profiles.get_sections():
+			var h=profiles.get_value(id,"hero",{})
+			if h.is_empty():continue
+			var row=[display(id),h.level,h.wins,h.karma,h.get("circle",{}).get("rescues",0)]
+			top_rows.append(row)
+			if h.karma<0:wanted.append(row)
+		top_rows.sort_custom(func(a,b):return a[1]>b[1] if a[1]!=b[1] else a[2]>b[2])
+		wanted.sort_custom(func(a,b):return a[3]<b[3])
+		send(c,{"t":"ledger","top":top_rows.slice(0,8),"wanted":wanted.slice(0,8),"wars":orders.zones})
+		return
+	if cmd=="protect":
+		if not c.wild or not c.team or c.hero.karma<0 or not Net.eligible(c,orders.zones,now):
+			note(c,"Requer grupo, PvP ativo e karma não negativo")
+			return
+		c.protect=0 if c.get("protect",0)>now else now+30
+		note(c,"Proteção por 30 s • fique a até 4 passos" if c.protect else "Proteção encerrada")
+		return
+	if cmd=="exit":
+		c.protect=0
+		c.team=0
+		note(c,"Você saiu do grupo")
+		return
+	if cmd=="flag":
+		if not c.wild and not Net.eligible(c,orders.zones,now):
+			note(c,"Requer nível 9, área aberta e fim da custódia")
+			return
+		c.wild=not c.wild
+		note(c,"PvP aberto" if c.wild else "PvP desativado")
+		return
+	var id=m.get("to",-1.)
+	if typeof(id)!=TYPE_FLOAT or not is_finite(id) or id!=floor(id) or absf(id)>2147483647:return
+	var b=clients.get(int(id))
+	var accepting=cmd in ["accept","decline"]
+	if accepting:
+		var inv=c.get("inv",{})
+		if not inv.size() or m.get("nonce")!=inv.id or inv.until<=now:return
+		c.inv={}
+		if cmd=="decline":return
+		b=clients.get(inv.from)
+		cmd=inv.kind
+	if b==null or b.id==c.id or not b.get("network",false) or b.play or not b.inside or b.room!="":
+		note(c,"Jogador indisponível")
+		return
+	var dist=Net.distance(c,b)
+	if cmd=="inspect":
+		if dist>Net.RANGE:
+			if c.hero.circle.friends.has(b.hero.circle.uid):note(c,"Use Convidar em Vínculos para reunir amigos distantes")
+			else:note(c,"Aproxime-se para inspecionar")
+			return
+		var h=b.hero
+		send(c,{"t":"inspect","id":b.id,"info":[display(b.key),h.level,M.weapon(h),h.wins,h.karma,orders.member.get(b.key,""),h.guild.school,h.guild.rank,h.martial.slots,h.circle.rescues,h.circle.uid]})
+		return
+	if cmd=="unlink" or cmd=="teach":
+		if cmd=="teach" and (dist>5. or c.hero.rest or b.hero.rest):
+			note(c,"Ensine a até 5 passos, fora do retiro")
+			return
+		var p=c.hero.duplicate(true)
+		var q=b.hero.duplicate(true)
+		var ok=Net.unlink(p,q) if cmd=="unlink" else Net.connect_pair(p,q,cmd,display(c.key),display(b.key),now)
+		if not ok:
+			note(c,"Confira o vínculo e o intervalo de 15 min")
+			return
+		if not pair_save(c,b,p,q):return
+	elif cmd in Net.NAMES or cmd=="attack":
+		if dist>Net.RANGE and not (cmd=="group" and c.hero.circle.friends.has(b.hero.circle.uid)):
+			note(c,"Aproxime-se do jogador")
+			return
+		if not accepting and cmd!="attack":
+			if tick<c.get("offer_due",0):return
+			c.offer_due=tick+1500
+			if cmd=="mentor" and (c.hero.level<b.hero.level+9 or b.hero.circle.master!="" or c.hero.circle.students.size()>=3):
+				note(c,"Requer 9 níveis a mais, vaga e discípulo sem mestre")
+				return
+			if not social_net.invite(c,b,cmd,now):
+				note(c,"O jogador já recebeu um convite")
+				return
+			note(c,"Convite enviado • 30 s")
+			note(b,Net.NAMES[cmd]+" • abra Social para responder")
+			return
+		if cmd=="group":
+			if not social_net.join(b,c,clients):
+				note(c,"Grupo cheio ou já vinculado")
+				return
+		elif cmd in ["friend","mentor"]:
+			var p=b.hero.duplicate(true)
+			var q=c.hero.duplicate(true)
+			if not Net.connect_pair(p,q,cmd,display(b.key),display(c.key),now):
+				note(c,"Confira vagas, vínculos e diferença de 9 níveis")
+				return
+			if not pair_save(b,c,p,q):return
+		else:
+			if c.hero.rest or b.hero.rest or c.get("health",100)<=0 or b.get("health",100)<=0:return
+			if cmd=="attack" and not Net.lawful(c,b,orders.zones,now):
+				note(c,"Ambos com PvP ativo, fora do grupo, a até 4 passos")
+				return
+			if cmd=="attack":
+				var guardian=Net.guardian(c,b,clients,orders.zones,now)
+				if guardian.id!=b.id:
+					note(b,display(guardian.key)+" assumiu a sua defesa")
+					b=guardian
+			for member in [c,b]:
+				member.protect=0
+				member.mode="wild" if cmd=="attack" else "friend"
+				member.arm=member.hero.weapon
+				member.inside=false
+				member.wild=false
+				member.team=0
+				member.inv={}
+			pair(c,b)
+			return
+	else:return
+	for member in [c,b]:note(member,{"group":"Grupo formado","teach":"Aula concluída","friend":"Amizade confirmada","mentor":"Mentoria iniciada","unlink":"Vínculo encerrado"}.get(cmd,"Atualizado"))

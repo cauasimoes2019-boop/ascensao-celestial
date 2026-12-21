@@ -121,7 +121,7 @@ func backdrop():
 	diamond(p,18,GOLD)
 	diamond(p,10,GOLD,true)
 	line(p-Vector2(0,25),p+Vector2(0,25),GOLD,1)
-	txt("C O N T I N E N T E   V I V O    •    0.13.0-F",l+54,v+74,18,GOLD)
+	txt("C O N T I N E N T E   V I V O    •    0.13.0-G",l+54,v+74,18,GOLD)
 	if game.scene=="title":game.gate.title(self,l,v)
 	elif game.scene=="account":game.online.account.draw(self,l,v)
 	elif game.scene=="life":game.gate.panel(self,l,v)
@@ -293,7 +293,7 @@ func _draw():
 		var msg=game.path.toast
 		var width=FACE.get_string_size(msg,HORIZONTAL_ALIGNMENT_LEFT,-1,21).x+48
 		var top=182 if game.scene=="plaza" and game.online.roam else 12
-		if game.scene=="plaza" and game.online.compass.sheet in ["arsenal","hall"]:top=h-66
+		if game.scene=="plaza" and game.online.compass.sheet in ["arsenal","hall","social"]:top=h-66
 		box(Rect2((w-width)/2,top,width,51),Color("0d222dfc"),JADE)
 		txt(msg,w/2,top+34,21,JADE,true)
 
@@ -440,6 +440,9 @@ func editor_field(field,placeholder):
 	field.max_length=160
 	field.hide()
 func navigate(id):
+	if id.begins_with("socialg/"):
+		game.online.company.action(game.online,id.substr(8))
+		return
 	if id.begins_with("hall/"):
 		game.online.compass.hall.action(game.online,id.substr(5))
 		return

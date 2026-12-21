@@ -120,6 +120,9 @@ func modal(h,o,t):
 	h.box(Rect2(0,0,h.w,h.h),Color("030e18c9"))
 	h.box(Rect2(x,y,1012,616),INK,LINE,18)
 	h.button(Rect2(x+811,y+22,171,54),"Voltar","trail/close",false,20)
+	if sheet=="social":
+		o.company.panel(h,o,x,y)
+		return
 	if sheet=="hall":
 		hall.panel(h,o,x,y)
 		return
@@ -289,6 +292,9 @@ func draw(h,o):
 		h.button(Rect2(278,h.h-167,136,62),"Mundo","pulse/open",tracking,19)
 	if o.hero.has("guild") and not o.flying:
 		h.button(Rect2(278,h.h-240,136,62),"Pavilhão","hall/open",false,18)
+	if o.hero.has("circle"):
+		var pending=o.company.state.inv.size()>0
+		h.button(Rect2(278,h.h-313,136,62),"Convite!" if pending else "Social","socialg/open",pending,18)
 	arsenal.draw(h,o)
 	if not field:
 		if tracking or interior or route>=0:arrow_to(h,o,next_step(o,destination))
